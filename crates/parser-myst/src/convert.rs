@@ -285,6 +285,12 @@ impl Converter<'_> {
             if let Some(end) = d.body_end {
                 clamp_ends(&mut children, clamp(end));
             }
+            if let Some((body, slice)) = &d.eval_rst {
+                // Filled by the parser through `host/parse`; the text's
+                // span (if any) says where the body is in the file.
+                let at = slice.map(|(start, end)| Span::new(clamp(start), clamp(end)));
+                children = vec![text_node(at, body)];
+            }
             for problem in &d.problems {
                 let message = format!("directive \"{}\": {problem}", d.name);
                 self.warn_with(span, message, "directive");

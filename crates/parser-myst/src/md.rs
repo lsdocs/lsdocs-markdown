@@ -6,14 +6,17 @@ use markdown_it::plugins::{cmark, extra, html};
 
 use crate::plugins::{deflist, directive, footnote, math, role, target};
 
-/// A parser for `syntax`'s directives and roles.
-pub(crate) fn parser(syntax: &Syntax) -> MarkdownIt {
+/// A parser for `syntax`'s directives and roles; with `front_matter`, a
+/// file's leading front matter is read as such.
+pub(crate) fn parser(syntax: &Syntax, front_matter: bool) -> MarkdownIt {
     let mut md = MarkdownIt::new();
     cmark::add(&mut md);
     html::add(&mut md);
     extra::tables::add(&mut md);
     extra::tasklist::add(&mut md);
-    extra::front_matter::add(&mut md);
+    if front_matter {
+        extra::front_matter::add(&mut md);
+    }
     footnote::add(&mut md);
     math::add(&mut md);
     deflist::add(&mut md);

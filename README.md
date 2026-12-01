@@ -34,6 +34,10 @@ smart-punctuation = true
   input where its emphasis rule overflows (e.g. tab-indented list
   continuations), builds with overflow checks report a `parser-failed`
   error for the file instead of crashing.
+- `parser-myst`'s `eval-rst` needs a reStructuredText parser in the
+  project (parser-rst); without one, its content stays text, with a
+  warning. Inside a block quote or list item its content is not one
+  slice of the file, so its nodes and diagnostics point at the directive.
 - `parser-myst` keeps pulldown-cmark's quirks where its output did
   (spans, footnote and math syntax), so sites read as before the move to
   markdown-it.
