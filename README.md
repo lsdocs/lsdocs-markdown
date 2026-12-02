@@ -1,7 +1,8 @@
 # lsdocs-markdown
 
-Part of [lsdocs](https://github.com/lsdocs), a static-site generator whose
-parsers, transformers and renderers are plugins.
+Part of [lsdocs](https://github.com/lsdocs), a documentation processor
+built on an LSP-style protocol, whose parsers, transformers and renderers
+are plugins.
 
 The lsdocs plugins parsing Markdown into lsdocs' shared document shape,
 one per dialect. `crates/parser-markdown` (`lsdocs-parser-markdown`)
