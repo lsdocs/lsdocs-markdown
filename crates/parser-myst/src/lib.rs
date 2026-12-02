@@ -30,8 +30,18 @@
 //!   link references and footnotes. Other directives become custom nodes
 //!   of their name with the content as text, as unknown reStructuredText
 //!   directives do; other roles stay text and code.
+//! - `eval-rst` (MyST's): its content is reStructuredText, parsed by the
+//!   host's reStructuredText parser (`host/parse`, a block fragment) and
+//!   put in its place. Its sections nest under the section it is in. Node
+//!   spans point into the file when the content is one slice of it, and
+//!   at the directive otherwise (inside a block quote, say). Parsed
+//!   without a host ([`parse`]), it stays a custom node holding the text.
+//! - Fragments (`fragment` in the request): no front matter is read, and
+//!   an inline fragment is the children of its one paragraph.
 
 mod convert;
+#[cfg(test)]
+mod eval_rst_tests;
 mod lines;
 mod md;
 mod plugins;
@@ -39,8 +49,15 @@ mod plugins;
 use lsdocs_plugin_sdk::doctree::Document;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use lsdocs_plugin_sdk::protocol::{Diagnostic, ParseParams, ParseResult, Severity, Syntax};
-use lsdocs_plugin_sdk::{Context, Parser, Plugin, PluginResult};
+use lsdocs_plugin_sdk::doctree::{Custom, Node};
+use lsdocs_plugin_sdk::fragment::{finish, nest_sections, pin_spans, shift_spans};
+use lsdocs_plugin_sdk::protocol::{
+    Diagnostic, Fragment, FragmentContext, HostParseParams, Origin, ParseParams, ParseResult,
+    Severity, Syntax,
+};
+use lsdocs_plugin_sdk::{BoxFuture, Context, Parser, Plugin, PluginResult};
+
+use crate::plugins::directive::EVAL_RST;
 
 /// The plugin, as registered with the host.
 pub fn plugin() -> Plugin {
@@ -58,14 +75,132 @@ impl Parser for Myst {
         vec!["md".into(), "markdown".into()]
     }
 
-    async fn parse(&self, params: ParseParams, _ctx: &Context) -> PluginResult<ParseResult> {
-        let (document, diagnostics) =
-            parse_with_syntax(&params.source, &params.text, &params.syntax);
-        Ok(ParseResult {
+    async fn parse(&self, params: ParseParams, ctx: &Context) -> PluginResult<ParseResult> {
+        let (mut document, mut diagnostics) = parse_text(
+            &params.source,
+            &params.text,
+            &params.syntax,
+            params.fragment.is_none(),
+        );
+        let mut dependencies = Vec::new();
+        EvalRst {
+            params: &params,
+            ctx,
+            diagnostics: &mut diagnostics,
+            dependencies: &mut dependencies,
+        }
+        .fill(&mut document.children, 0)
+        .await;
+        let result = ParseResult {
             document,
             diagnostics,
-            dependencies: Vec::new(),
+            dependencies,
+        };
+        Ok(finish(&params, result))
+    }
+}
+
+/// Fills `eval-rst` placeholders through `host/parse`.
+struct EvalRst<'a> {
+    params: &'a ParseParams,
+    ctx: &'a Context,
+    diagnostics: &'a mut Vec<Diagnostic>,
+    dependencies: &'a mut Vec<String>,
+}
+
+impl EvalRst<'_> {
+    /// Replaces each placeholder in `nodes` (at any depth) with the nodes
+    /// its reStructuredText makes.
+    fn fill<'b>(&'b mut self, nodes: &'b mut Vec<Node>, enclosing: u8) -> BoxFuture<'b, ()> {
+        Box::pin(async move {
+            let mut i = 0;
+            while i < nodes.len() {
+                if let Node::Custom(custom) = &nodes[i]
+                    && custom.kind == EVAL_RST
+                {
+                    if let Some(mut parsed) = self.parse(custom).await {
+                        nest_sections(&mut parsed, enclosing);
+                        let n = parsed.len();
+                        nodes.splice(i..=i, parsed);
+                        i += n;
+                        continue;
+                    }
+                } else {
+                    // Inside a section, its title is the enclosing one.
+                    let inner = match &nodes[i] {
+                        Node::Section(s) => match s.children.first() {
+                            Some(Node::Heading(h)) => h.level,
+                            _ => enclosing,
+                        },
+                        _ => enclosing,
+                    };
+                    if let Some(children) = nodes[i].children_mut() {
+                        self.fill(children, inner).await;
+                    }
+                }
+                i += 1;
+            }
         })
+    }
+
+    /// The nodes `placeholder`'s reStructuredText makes, or `None` (with a
+    /// warning) if the host cannot parse it.
+    async fn parse(&mut self, placeholder: &Custom) -> Option<Vec<Node>> {
+        let Some(Node::Text(body)) = placeholder.children.first() else {
+            return Some(Vec::new());
+        };
+        let source = &self.params.source;
+        // The body as it is in the file (line endings and all), if it is
+        // one slice of it.
+        let slice = body.span.and_then(|s| {
+            let text = self.params.text.get(s.start as usize..s.end as usize)?;
+            Some((text.to_owned(), s.start))
+        });
+        let (text, offset) = match slice {
+            Some((text, at)) => (text, Some(at)),
+            None => (body.value.clone(), None),
+        };
+        let request = HostParseParams {
+            extension: "rst".into(),
+            source: source.clone(),
+            text,
+            fragment: Some(Fragment {
+                context: FragmentContext::Block,
+            }),
+            origin: offset.map(|offset| Origin {
+                source: source.clone(),
+                offset,
+            }),
+            ..HostParseParams::default()
+        };
+        match self.ctx.host_parse(request).await {
+            Ok(result) => {
+                let mut nodes = result.document.children;
+                match offset {
+                    Some(offset) => shift_spans(&mut nodes, offset),
+                    None => pin_spans(&mut nodes, placeholder.span),
+                }
+                for mut d in result.diagnostics {
+                    if offset.is_none() && d.source.as_deref().is_none_or(|s| s == source) {
+                        d.source = Some(source.clone());
+                        d.span = placeholder.span;
+                    }
+                    self.diagnostics.push(d);
+                }
+                self.dependencies.extend(result.dependencies);
+                Some(nodes)
+            }
+            Err(e) => {
+                self.diagnostics.push(Diagnostic {
+                    severity: Severity::Warning,
+                    message: format!("directive \"{EVAL_RST}\": cannot parse its content: {e}"),
+                    source: Some(source.clone()),
+                    span: placeholder.span,
+                    code: Some("directive".into()),
+                });
+                None
+            }
+        }
     }
 }
 
@@ -82,8 +217,18 @@ pub fn parse_with_syntax(
     input: &str,
     syntax: &Syntax,
 ) -> (Document, Vec<Diagnostic>) {
+    parse_text(source, input, syntax, true)
+}
+
+/// [`parse_with_syntax`], reading front matter only with `front_matter`.
+fn parse_text(
+    source: &str,
+    input: &str,
+    syntax: &Syntax,
+    front_matter: bool,
+) -> (Document, Vec<Diagnostic>) {
     let text = lines::normalize(input);
-    let md = md::parser(syntax);
+    let md = md::parser(syntax, front_matter);
     // markdown-it-rs 0.7 can overflow on some input (its emphasis rule):
     // in builds with overflow checks that panics; report it, don't crash.
     let parsed = catch_unwind(AssertUnwindSafe(|| md.parse(&text.text)));

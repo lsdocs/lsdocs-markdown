@@ -43,7 +43,14 @@ pub(crate) struct Directive {
     /// Where parsed content ends in the source (its last non-blank line's
     /// end): its blocks' spans stop there, as today's parser's did.
     pub(crate) body_end: Option<usize>,
+    /// `eval-rst`: its content, and where that is in the source when it is
+    /// one slice of it (not when de-indented or inside a container).
+    pub(crate) eval_rst: Option<(String, Option<(usize, usize)>)>,
 }
+
+/// The directive whose content is reStructuredText, parsed by the host's
+/// reStructuredText parser (MyST's `eval-rst`).
+pub(crate) const EVAL_RST: &str = "eval-rst";
 
 impl NodeValue for Directive {}
 
@@ -143,11 +150,22 @@ impl BlockRule for DirectiveScanner {
             options_error,
             problems: Vec::new(),
             body_end: None,
+            eval_rst: None,
         };
         if !open.argument.is_empty() {
             directive
                 .attrs
                 .insert("argument".into(), Value::String(open.argument.clone()));
+        }
+        if open.name == EVAL_RST {
+            let body_line = start + 1 + content[..body_start].matches('\n').count();
+            let at = (body_line < end).then(|| state.line_offsets[body_line].line_start);
+            let slice = at.filter(|&at| state.src[at..].starts_with(body));
+            directive.eval_rst = Some((body.to_owned(), slice.map(|at| (at, at + body.len()))));
+            if !open.argument.is_empty() {
+                directive.problems.push("no arguments permitted".into());
+            }
+            return Some((Node::new(directive), end - start + usize::from(closed)));
         }
         let declared = state
             .md
