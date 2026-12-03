@@ -314,11 +314,50 @@ mod tests {
         nodes
             .iter()
             .map(|n| match n {
-                Node::Anchor(a) => format!("anchor({})", a.id),
+                Node::ObjectTarget(t) => format!("label({})", t.id),
                 Node::Section(s) => format!("section({})", s.id.as_deref().unwrap_or("-")),
                 n => n.kind().into_owned(),
             })
             .collect()
+    }
+
+    #[test]
+    fn target_is_an_object_target() {
+        let (nodes, _) = mdit_json(
+            "(My-Label)=
+
+text
+",
+        );
+        let Node::ObjectTarget(t) = &nodes[0] else {
+            panic!("{nodes:?}")
+        };
+        assert_eq!(
+            (t.id.as_str(), t.domain.as_str(), t.kind.as_str()),
+            ("My-Label", "std", "label")
+        );
+        assert_eq!((t.name.as_str(), t.display.as_deref()), ("My-Label", None));
+    }
+
+    #[test]
+    fn heading_label_keeps_its_object_target() {
+        let (nodes, _) = mdit_json(
+            "(intro)=
+# Introduction
+
+Text.
+",
+        );
+        let Node::Section(s) = &nodes[0] else {
+            panic!("{nodes:?}")
+        };
+        assert_eq!(s.id.as_deref(), Some("intro"));
+        assert_eq!(s.children[0].kind(), "heading");
+        let Node::ObjectTarget(t) = &s.children[1] else {
+            panic!("{s:?}")
+        };
+        assert_eq!(t.id, "intro");
+        assert_eq!(t.display.as_deref(), Some("Introduction"));
     }
 
     #[test]
@@ -330,23 +369,23 @@ mod tests {
     }
 
     #[test]
-    fn target_elsewhere_is_anchor() {
+    fn target_elsewhere_is_a_label() {
         let input = "(a)=\n\ntext\n";
         let (nodes, _) = mdit_json(input);
-        assert_eq!(ids(&nodes), ["anchor(a)", "paragraph"]);
+        assert_eq!(ids(&nodes), ["label(a)", "paragraph"]);
         assert_eq!(at(input, &nodes[0]), "(a)=\n");
     }
 
     #[test]
-    fn target_at_end_is_anchor() {
+    fn target_at_end_is_a_label() {
         let (nodes, _) = mdit_json("text\n(z)=\n");
-        assert_eq!(ids(&nodes), ["paragraph", "anchor(z)"]);
+        assert_eq!(ids(&nodes), ["paragraph", "label(z)"]);
     }
 
     #[test]
     fn explicit_heading_id_wins_over_target() {
         let (nodes, _) = mdit_json("(t)=\n# H {#x}\n");
-        assert_eq!(ids(&nodes), ["anchor(t)", "section(x)"]);
+        assert_eq!(ids(&nodes), ["label(t)", "section(x)"]);
     }
 
     #[test]

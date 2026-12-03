@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use lsdocs_plugin_sdk::doctree::{
-    Admonition, Align, Anchor, BlockQuote, CodeBlock, Custom, Document, Emphasis, Heading, Image,
-    InlineCode, LineBreak, Link, List, ListItem, Metadata, Node, Paragraph, Raw, Section, Span,
-    Strong, Table, TableCell, TableRow, Text, ThematicBreak, Value,
+    Admonition, Align, BlockQuote, CodeBlock, Custom, Document, Emphasis, Heading, Image,
+    InlineCode, LineBreak, Link, List, ListItem, Metadata, Node, ObjectTarget, Paragraph, Raw,
+    Section, Span, Strong, Table, TableCell, TableRow, Text, ThematicBreak, Value, plain_text,
 };
 use lsdocs_plugin_sdk::protocol::{Diagnostic, Severity};
 use markdown_it::Node as MdNode;
@@ -309,9 +309,13 @@ impl Converter<'_> {
                 children: self.nodes(&node.children),
             })
         } else if let Some(target) = node.cast::<Target>() {
-            Node::Anchor(Anchor {
+            Node::ObjectTarget(ObjectTarget {
                 span: self.block_span(node),
                 id: target.label.clone(),
+                domain: "std".into(),
+                kind: "label".into(),
+                name: target.label.clone(),
+                display: None,
             })
         } else if let Some(role) = node.cast::<Role>() {
             let span = self.span(node);
@@ -502,19 +506,24 @@ fn line_offset(input: &str, line: usize) -> usize {
 }
 
 /// A target directly before a heading (blank lines aside) without an id
-/// of its own names it: the anchor goes and the id becomes the heading's
-/// (its section's, once sectionized).
-fn name_headings(nodes: &mut Vec<Node>) {
+/// of its own names it: the id becomes the heading's (its section's, once
+/// sectionized), and the target moves after the heading, with the
+/// heading's text as what it shows.
+fn name_headings(nodes: &mut [Node]) {
     let mut i = 0;
     while i + 1 < nodes.len() {
-        if let (Node::Anchor(anchor), Node::Heading(heading)) = (&nodes[i], &nodes[i + 1])
+        if let (Node::ObjectTarget(_), Node::Heading(heading)) = (&nodes[i], &nodes[i + 1])
             && heading.id.is_none()
         {
-            let id = anchor.id.clone();
-            if let Node::Heading(heading) = &mut nodes[i + 1] {
-                heading.id = Some(id);
+            nodes.swap(i, i + 1);
+            let (head, tail) = nodes.split_at_mut(i + 1);
+            if let (Node::Heading(heading), Node::ObjectTarget(target)) =
+                (&mut head[i], &mut tail[0])
+            {
+                heading.id = Some(target.id.clone());
+                target.display = Some(plain_text(&heading.children));
             }
-            nodes.remove(i);
+            i += 2;
             continue;
         }
         i += 1;
