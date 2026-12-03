@@ -431,7 +431,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-protocol"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-protocol?branch=main#60fa3dbe64971eb44f7116813eae454a8165d62e"
+source = "git+https://github.com/lsdocs/lsdocs-protocol?branch=main#f93175641db34ca8f2c9a18484e4f4dcbc44d89a"
 dependencies = [
  "lsdocs-doctree",
  "rmp-serde",

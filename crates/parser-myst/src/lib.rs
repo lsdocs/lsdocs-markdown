@@ -770,6 +770,24 @@ Text.
     }
 
     #[test]
+    fn declared_domain_patterns_cover_the_domain() {
+        let syntax: Syntax = serde_json::from_value(json!({"roles": [{"name": "py:*"}]})).unwrap();
+        let input = "{py:func}`os.path.join` and {PY:Class}`A` and {cpp:func}`f`
+";
+        let (doc, diagnostics) = parse_with_syntax("t.md", input, &syntax);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let value = serde_json::to_value(doc.children[0].children()).unwrap();
+        assert_eq!(value[0]["kind"], "role");
+        assert_eq!(
+            value[0]["attrs"],
+            json!({"name": "py:func", "text": "os.path.join"})
+        );
+        assert_eq!(value[2]["attrs"], json!({"name": "py:class", "text": "A"}));
+        // Another domain is not covered: text and code.
+        assert_eq!(value[4]["type"], "inline_code");
+    }
+
+    #[test]
     fn undeclared_directives_and_roles() {
         let input = "```{mermaid} arg\n:theme: dark\n\ngraph TD; A-->B\n```\n\n{kbd}`x`\n";
         let doc = parse_ok(input);
