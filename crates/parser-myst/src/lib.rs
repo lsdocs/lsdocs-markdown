@@ -256,6 +256,17 @@ mod tests {
     use lsdocs_plugin_sdk::doctree::{Align, Node, Span, Text};
     use serde_json::json;
 
+    /// The plugin is a parser only: it declares no hooks and defines no
+    /// roles, directives or node kinds (those come from other plugins and
+    /// reach it as `syntax`). A change here is a visible diff.
+    #[test]
+    fn declares_hooks() {
+        let caps = plugin().capabilities();
+        assert!(caps.hooks.is_empty(), "{:?}", caps.hooks);
+        assert_eq!(caps.defines, Default::default());
+        assert_eq!(caps.parse.unwrap().extensions, ["md", "markdown"]);
+    }
+
     /// The directives of `input`'s first top-level node, as JSON.
     fn mdit_json(input: &str) -> (Vec<Node>, serde_json::Value) {
         let (doc, diagnostics) = parse_with_syntax("t.md", input, &syntax());
