@@ -295,10 +295,17 @@ impl Converter<'_> {
                 let message = format!("directive \"{}\": {problem}", d.name);
                 self.warn_with(span, message, "directive");
             }
-            Node::Custom(Custom {
+            let mut attrs = d.attrs.clone();
+            let text = |v: Option<Value>| v.and_then(|v| v.as_str().map(str::to_owned));
+            Node::Directive(lsdocs_plugin_sdk::doctree::Directive {
                 span,
-                kind: d.name.clone(),
-                attrs: d.attrs.clone(),
+                name: d.name.clone(),
+                argument: text(attrs.remove("argument")),
+                content: text(attrs.remove("content")),
+                options: match attrs.remove("options") {
+                    Some(Value::Object(map)) => map.into_iter().collect(),
+                    _ => BTreeMap::new(),
+                },
                 children,
             })
         } else if node.is::<DirectiveArgument>() {
@@ -319,13 +326,10 @@ impl Converter<'_> {
             })
         } else if let Some(role) = node.cast::<Role>() {
             let span = self.span(node);
-            Node::Custom(Custom {
+            Node::Role(lsdocs_plugin_sdk::doctree::Role {
                 span,
-                kind: "role".into(),
-                attrs: BTreeMap::from([
-                    ("name".into(), Value::String(role.name.clone())),
-                    ("text".into(), Value::String(role.text.clone())),
-                ]),
+                name: role.name.clone(),
+                text: role.text.clone(),
                 children: vec![text_node(span, &role.text)],
             })
         } else if let Some(table) = node.cast::<MdTable>() {

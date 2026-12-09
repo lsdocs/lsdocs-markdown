@@ -27,15 +27,17 @@
 //!   `` {name}`text` `` is a role. Those plugins declare (see "Syntax
 //!   extensions" in `spec/wire.md`) are read by their declaration: options
 //!   are checked and markup content is parsed in place, with the page's
-//!   link references and footnotes. Other directives become custom nodes
-//!   of their name with the content as text, as unknown reStructuredText
-//!   directives do; other roles stay text and code.
+//!   link references and footnotes, into `directive` and `role` nodes.
+//!   Other directives become `directive` nodes with the content as text,
+//!   as unknown reStructuredText directives do; other roles stay text and
+//!   code.
 //! - `eval-rst` (MyST's): its content is reStructuredText, parsed by the
 //!   host's reStructuredText parser (`host/parse`, a block fragment) and
 //!   put in its place. Its sections nest under the section it is in. Node
 //!   spans point into the file when the content is one slice of it, and
 //!   at the directive otherwise (inside a block quote, say). Parsed
-//!   without a host ([`parse`]), it stays a custom node holding the text.
+//!   without a host ([`parse`]), it stays a `directive` node holding the
+//!   text. It is the parser's one built-in ([`builtins`]).
 //! - Fragments (`fragment` in the request): no front matter is read, and
 //!   an inline fragment is the children of its one paragraph.
 
@@ -49,15 +51,28 @@ mod plugins;
 use lsdocs_plugin_sdk::doctree::Document;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use lsdocs_plugin_sdk::doctree::{Custom, Node};
+use lsdocs_plugin_sdk::doctree::Node;
 use lsdocs_plugin_sdk::fragment::{finish, nest_sections, pin_spans, shift_spans};
 use lsdocs_plugin_sdk::protocol::{
-    Diagnostic, Fragment, FragmentContext, HostParseParams, Origin, ParseParams, ParseResult,
-    Severity, Syntax,
+    Builtins, ContentSyntax, Diagnostic, DirectiveSyntax, Fragment, FragmentContext,
+    HostParseParams, Origin, ParseParams, ParseResult, Severity, Syntax,
 };
 use lsdocs_plugin_sdk::{BoxFuture, Context, Parser, Plugin, PluginResult};
 
 use crate::plugins::directive::EVAL_RST;
+
+/// What MyST builds in: `eval-rst`, whose text content is
+/// reStructuredText. No roles.
+pub fn builtins() -> Builtins {
+    Builtins {
+        directives: vec![DirectiveSyntax {
+            name: EVAL_RST.into(),
+            content: ContentSyntax::Text,
+            ..DirectiveSyntax::default()
+        }],
+        roles: Vec::new(),
+    }
+}
 
 /// The plugin, as registered with the host.
 pub fn plugin() -> Plugin {
@@ -73,6 +88,10 @@ pub struct Myst;
 impl Parser for Myst {
     fn extensions(&self) -> Vec<String> {
         vec!["md".into(), "markdown".into()]
+    }
+
+    fn builtins(&self) -> Builtins {
+        builtins()
     }
 
     async fn parse(&self, params: ParseParams, ctx: &Context) -> PluginResult<ParseResult> {
@@ -115,10 +134,10 @@ impl EvalRst<'_> {
         Box::pin(async move {
             let mut i = 0;
             while i < nodes.len() {
-                if let Node::Custom(custom) = &nodes[i]
-                    && custom.kind == EVAL_RST
+                if let Node::Directive(directive) = &nodes[i]
+                    && directive.name == EVAL_RST
                 {
-                    if let Some(mut parsed) = self.parse(custom).await {
+                    if let Some(mut parsed) = self.parse(directive).await {
                         nest_sections(&mut parsed, enclosing);
                         let n = parsed.len();
                         nodes.splice(i..=i, parsed);
@@ -145,7 +164,10 @@ impl EvalRst<'_> {
 
     /// The nodes `placeholder`'s reStructuredText makes, or `None` (with a
     /// warning) if the host cannot parse it.
-    async fn parse(&mut self, placeholder: &Custom) -> Option<Vec<Node>> {
+    async fn parse(
+        &mut self,
+        placeholder: &lsdocs_plugin_sdk::doctree::Directive,
+    ) -> Option<Vec<Node>> {
         let Some(Node::Text(body)) = placeholder.children.first() else {
             return Some(Vec::new());
         };
@@ -254,7 +276,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
     use super::*;
     use lsdocs_plugin_sdk::doctree::{Align, Node, Span, Text};
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     /// The plugin is a parser only: it declares no hooks and defines no
     /// roles, directives or node kinds (those come from other plugins and
@@ -279,9 +301,9 @@ mod tests {
     fn colon_fence_is_a_directive() {
         let (nodes, value) =
             mdit_json(":::{versionadded} 1.2 beta\n:class: x\n\n*New* here.\n:::\n");
-        assert_eq!(value[0]["kind"], "versionadded");
+        assert_eq!(value[0]["name"], "versionadded");
         assert_eq!(
-            value[0]["attrs"],
+            directive_parts(&value[0]),
             json!({"argument": "1.2 beta", "options": {"class": "x"}})
         );
         assert_eq!(plain(nodes[0].children()), "New here.");
@@ -293,7 +315,7 @@ mod tests {
             mdit_json("::::{versionadded} 1\n:::{versionadded} 2\ninner\n:::\nouter\n::::\n");
         assert_eq!(nodes.len(), 1);
         let outer = nodes[0].children();
-        assert_eq!(value[0]["children"][0]["attrs"]["argument"], "2");
+        assert_eq!(value[0]["children"][0]["argument"], "2");
         assert_eq!(plain(outer[0].children()), "inner");
         assert_eq!(plain(&outer[1..]), "outer");
     }
@@ -449,7 +471,7 @@ Text.
     fn role_text_reads_as_code() {
         let (doc, _) = parse_with_syntax("t.md", "{kbd}` a  b `\n", &syntax());
         let value = serde_json::to_value(&doc.children[0].children()[0]).unwrap();
-        assert_eq!(value["attrs"]["text"], "a  b");
+        assert_eq!(value["text"], "a  b");
     }
 
     /// Asserts every span in `doc` (and its diagnostics) lies in `input`
@@ -706,7 +728,7 @@ Text.
     }
 
     #[test]
-    fn declared_directives_and_roles_become_custom_nodes() {
+    fn declared_directives_and_roles_become_syntax_nodes() {
         let input = "```{versionadded} 1.2 beta\n:class: x\n:hidden:\n\n*New* here.\n```\n\n\
                      ```{centered} Hello *world*\n```\n\n\
                      ```{code-block} rust\nfn main() {}\n```\n\n\
@@ -714,19 +736,19 @@ Text.
         let (doc, diagnostics) = parse_with_syntax("t.md", input, &syntax());
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         let value = serde_json::to_value(&doc.children).unwrap();
-        assert_eq!(value[0]["kind"], "versionadded");
+        assert_eq!(value[0]["name"], "versionadded");
         assert_eq!(
-            value[0]["attrs"],
+            directive_parts(&value[0]),
             json!({"argument": "1.2 beta", "options": {"class": "x", "hidden": true}})
         );
         // Content is parsed, with spans in the file.
-        let Node::Custom(added) = &doc.children[0] else {
+        let Node::Directive(added) = &doc.children[0] else {
             panic!()
         };
         assert_eq!(at(input, &added.children[0]), "*New* here.");
         assert_eq!(at(input, &added.children[0].children()[0]), "*New*");
-        assert_eq!(value[1]["kind"], "centered");
-        let Node::Custom(centered) = &doc.children[1] else {
+        assert_eq!(value[1]["name"], "centered");
+        let Node::Directive(centered) = &doc.children[1] else {
             panic!()
         };
         let argument = &centered.children[0];
@@ -734,21 +756,33 @@ Text.
         assert_eq!(at(input, argument), "Hello *world*");
         assert_eq!(at(input, &argument.children()[1]), "*world*");
         assert_eq!(
-            value[2]["attrs"],
+            directive_parts(&value[2]),
             json!({"argument": "rust", "content": "fn main() {}"})
         );
         let para = &doc.children[3];
         let kinds: Vec<_> = para.children().iter().map(|n| n.kind()).collect();
-        assert_eq!(
-            kinds,
-            ["text", "custom:role", "text", "inline_code", "text"]
-        );
+        assert_eq!(kinds, ["text", "role:kbd", "text", "inline_code", "text"]);
         assert_eq!(at(input, &para.children()[1]), "{kbd}`Ctrl+C`");
         assert_eq!(
-            value[3]["children"][1]["attrs"],
+            role_parts(&value[3]["children"][1]),
             json!({"name": "kbd", "text": "Ctrl+C"})
         );
         assert_eq!(plain_text_of(para), "Press Ctrl+C or code.");
+    }
+
+    /// A directive node's argument, options and content, as given.
+    fn directive_parts(value: &Value) -> Value {
+        let keys = ["argument", "options", "content"];
+        Value::Object(
+            keys.iter()
+                .filter_map(|k| Some(((*k).to_owned(), value.get(*k)?.clone())))
+                .collect(),
+        )
+    }
+
+    /// A role node's name and text.
+    fn role_parts(value: &Value) -> Value {
+        json!({"name": value["name"], "text": value["text"]})
     }
 
     fn plain_text_of(node: &Node) -> String {
@@ -761,10 +795,7 @@ Text.
         let (doc, diagnostics) = parse_with_syntax("t.md", input, &syntax());
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         let value = serde_json::to_value(&doc.children[0]).unwrap();
-        assert_eq!(
-            value["attrs"]["options"],
-            json!({"class": "big", "hidden": true})
-        );
+        assert_eq!(value["options"], json!({"class": "big", "hidden": true}));
         assert_eq!(value["children"][0]["type"], "paragraph");
         let input = "```{versionadded}\n:nope: 1\n:hidden: yes\n```\n";
         let (_, diagnostics) = parse_with_syntax("t.md", input, &syntax());
@@ -788,12 +819,15 @@ Text.
         let (doc, diagnostics) = parse_with_syntax("t.md", input, &syntax);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         let value = serde_json::to_value(doc.children[0].children()).unwrap();
-        assert_eq!(value[0]["kind"], "role");
+        assert_eq!(value[0]["type"], "role");
         assert_eq!(
-            value[0]["attrs"],
+            role_parts(&value[0]),
             json!({"name": "py:func", "text": "os.path.join"})
         );
-        assert_eq!(value[2]["attrs"], json!({"name": "py:class", "text": "A"}));
+        assert_eq!(
+            role_parts(&value[2]),
+            json!({"name": "py:class", "text": "A"})
+        );
         // Another domain is not covered: text and code.
         assert_eq!(value[4]["type"], "inline_code");
     }
@@ -803,9 +837,9 @@ Text.
         let input = "```{mermaid} arg\n:theme: dark\n\ngraph TD; A-->B\n```\n\n{kbd}`x`\n";
         let doc = parse_ok(input);
         let value = serde_json::to_value(&doc.children).unwrap();
-        assert_eq!(value[0]["kind"], "mermaid");
+        assert_eq!(value[0]["name"], "mermaid");
         assert_eq!(
-            value[0]["attrs"],
+            directive_parts(&value[0]),
             json!({"argument": "arg", "options": {"theme": "dark"}, "content": "graph TD; A-->B"})
         );
         let kinds: Vec<_> = doc.children[1]
@@ -822,7 +856,7 @@ Text.
         let (doc, diagnostics) = parse_with_syntax("t.md", input, &syntax());
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         let quote = &doc.children[0];
-        let Node::Custom(added) = &quote.children()[0] else {
+        let Node::Directive(added) = &quote.children()[0] else {
             panic!("{doc:?}")
         };
         let strong = &added.children[0].children()[1];
@@ -932,5 +966,14 @@ Text.
                 value: "one\ntwo".into()
             })]
         );
+    }
+
+    #[test]
+    fn myst_builds_in_eval_rst() {
+        let b = builtins();
+        let names: Vec<&str> = b.directives.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["eval-rst"]);
+        assert_eq!(b.directives[0].content, ContentSyntax::Text);
+        assert!(b.roles.is_empty());
     }
 }
