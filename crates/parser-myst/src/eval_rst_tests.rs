@@ -165,10 +165,10 @@ async fn without_a_host_the_placeholder_stays_with_a_warning() {
         ..ParseParams::default()
     };
     let result = Myst.parse(request, &ctx).await.unwrap();
-    let Node::Custom(custom) = &result.document.children[0] else {
+    let Node::Directive(directive) = &result.document.children[0] else {
         panic!("{:?}", result.document.children)
     };
-    assert_eq!(custom.kind, "eval-rst");
+    assert_eq!(directive.name, "eval-rst");
     assert_eq!(result.diagnostics.len(), 1);
     assert!(
         result.diagnostics[0]
