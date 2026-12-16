@@ -373,6 +373,7 @@ impl Builder {
             Tag::TableCell => Frame::Node(Node::TableCell(TableCell {
                 span,
                 children: vec![],
+                ..TableCell::default()
             })),
             Tag::Emphasis => Frame::Node(Node::Emphasis(Emphasis {
                 span,
@@ -398,6 +399,7 @@ impl Builder {
                 url: dest_url.into_string(),
                 alt: String::new(),
                 title: Some(title.into_string()).filter(|t| !t.is_empty()),
+                ..Image::default()
             }),
             Tag::MetadataBlock(kind) => {
                 Frame::Metadata(kind, span.unwrap_or(Span::new(0, 0)), String::new())
