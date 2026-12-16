@@ -219,6 +219,7 @@ impl Converter<'_> {
                 url: image.url.clone(),
                 alt: node.collect_text(),
                 title: image.title.clone().filter(|t| !t.is_empty()),
+                ..Image::default()
             })
         } else if let Some(html) = node.cast::<HtmlBlock>() {
             Node::Raw(Raw {
@@ -340,6 +341,7 @@ impl Converter<'_> {
             Node::TableCell(TableCell {
                 span: self.cell_span(node),
                 children: self.nodes(&node.children),
+                ..TableCell::default()
             })
         } else {
             // A container without a node of its own: keep its content.
