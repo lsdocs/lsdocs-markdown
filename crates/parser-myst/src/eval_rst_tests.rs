@@ -47,6 +47,7 @@ impl lsdocs_plugin_sdk::Parser for FakeRst {
                 source: Some(params.source.clone()),
                 span: Some(Span::new(0, 1)),
                 code: None,
+                ..Default::default()
             }],
             dependencies: vec!["inc.rst".into()],
         };
