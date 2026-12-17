@@ -192,6 +192,7 @@ impl EvalRst<'_> {
             origin: offset.map(|offset| Origin {
                 source: source.clone(),
                 offset,
+                ..Default::default()
             }),
             ..HostParseParams::default()
         };
@@ -219,6 +220,7 @@ impl EvalRst<'_> {
                     source: Some(source.clone()),
                     span: placeholder.span,
                     code: Some("directive".into()),
+                    ..Default::default()
                 });
                 None
             }
@@ -264,6 +266,7 @@ fn parse_text(
                 source: Some(source.to_owned()),
                 span: None,
                 code: Some("parser-failed".into()),
+                ..Default::default()
             }],
         ),
     };

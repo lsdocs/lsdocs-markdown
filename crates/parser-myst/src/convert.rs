@@ -492,6 +492,7 @@ impl Converter<'_> {
             source: Some(self.document.source.clone()),
             span,
             code: Some(code.into()),
+            ..Default::default()
         });
     }
 }

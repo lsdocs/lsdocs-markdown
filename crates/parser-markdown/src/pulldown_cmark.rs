@@ -475,6 +475,7 @@ impl Builder {
             source: Some(self.document.source.clone()),
             span: Some(span),
             code: Some("front-matter".into()),
+            ..Default::default()
         });
     }
 

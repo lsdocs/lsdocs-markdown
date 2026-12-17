@@ -47,6 +47,7 @@ impl lsdocs_plugin_sdk::Parser for FakeRst {
                 source: Some(params.source.clone()),
                 span: Some(Span::new(0, 1)),
                 code: None,
+                ..Default::default()
             }],
             dependencies: vec!["inc.rst".into()],
         };
@@ -104,7 +105,8 @@ async fn eval_rst_content_is_parsed_by_the_host_in_place() {
         seen[0].origin,
         Some(Origin {
             source: "page.md".into(),
-            offset
+            offset,
+            ..Default::default()
         })
     );
 
