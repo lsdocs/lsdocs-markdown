@@ -192,6 +192,7 @@ impl EvalRst<'_> {
             origin: offset.map(|offset| Origin {
                 source: source.clone(),
                 offset,
+                ..Default::default()
             }),
             ..HostParseParams::default()
         };

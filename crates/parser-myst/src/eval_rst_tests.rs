@@ -105,7 +105,8 @@ async fn eval_rst_content_is_parsed_by_the_host_in_place() {
         seen[0].origin,
         Some(Origin {
             source: "page.md".into(),
-            offset
+            offset,
+            ..Default::default()
         })
     );
 
