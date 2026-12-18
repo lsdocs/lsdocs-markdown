@@ -272,7 +272,7 @@ fn check_options(
 ) -> serde_json::Map<String, Value> {
     let mut values = serde_json::Map::new();
     for (key, value) in options {
-        match (declared.options.get(&key), value) {
+        match (declared.options.get(&key).map(|spec| &spec.kind), value) {
             (None, _) => problems.push(format!("unknown option: \"{key}\"")),
             (Some(OptionSyntax::Flag), Some(v)) if !v.is_empty() => {
                 problems.push(format!("option \"{key}\" takes no value"))

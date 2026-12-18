@@ -68,6 +68,12 @@ pub fn builtins() -> Builtins {
         directives: vec![DirectiveSyntax {
             name: EVAL_RST.into(),
             content: ContentSyntax::Text,
+            description: Some(
+                "Embeds reStructuredText in a Markdown document.\n\n\
+                 The content is parsed as reStructuredText and its output takes the \
+                 directive's place."
+                    .into(),
+            ),
             ..DirectiveSyntax::default()
         }],
         roles: Vec::new(),
@@ -290,6 +296,33 @@ mod tests {
         assert!(caps.hooks.is_empty(), "{:?}", caps.hooks);
         assert_eq!(caps.defines, Default::default());
         assert_eq!(caps.parse.unwrap().extensions, ["md", "markdown"]);
+    }
+
+    /// Every built-in directive, role and directive option carries a
+    /// non-empty description (editors show it in completion and hover).
+    #[test]
+    fn builtins_have_descriptions() {
+        let parse = plugin().capabilities().parse;
+        assert!(parse.is_some(), "no parse capability");
+        let builtins = parse.unwrap().builtins;
+        let filled = |d: &Option<String>| d.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let mut missing = Vec::new();
+        for directive in &builtins.directives {
+            if !filled(&directive.description) {
+                missing.push(format!("directive {}", directive.name));
+            }
+            for (option, spec) in &directive.options {
+                if !filled(&spec.description) {
+                    missing.push(format!("option {}:{option}", directive.name));
+                }
+            }
+        }
+        for role in &builtins.roles {
+            if !filled(&role.description) {
+                missing.push(format!("role {}", role.name));
+            }
+        }
+        assert!(missing.is_empty(), "missing descriptions: {missing:?}");
     }
 
     /// The directives of `input`'s first top-level node, as JSON.
