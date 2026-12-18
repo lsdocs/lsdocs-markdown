@@ -50,11 +50,3 @@ msrv-features = ["pulldown-cmark"]
 # the `lsdocs-parser-markdown/v<version>` release (tag.yml).
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/{ name }/v{ version }/{ name }-{ target }{ archive-suffix }"
-pkg-fmt = "tgz"
-bin-dir = "{ bin }{ binary-ext }"
-
-[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
-pkg-fmt = "zip"
-
-[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
-pkg-fmt = "zip"
