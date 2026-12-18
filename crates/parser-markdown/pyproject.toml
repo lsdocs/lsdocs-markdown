@@ -9,6 +9,7 @@ build-backend = "maturin"
 [project]
 name = "lsdocs-parser-markdown"
 description = "The lsdocs Markdown parser plugins (MyST, pulldown-cmark), as executables."
+readme = "README.md"
 license = "Apache-2.0 OR MIT"
 requires-python = ">=3.11"
 dynamic = ["version"]
