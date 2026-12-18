@@ -26,11 +26,11 @@ smart-punctuation = true
 
 lsdocs has both plugins built in. The crate's two executables,
 `lsdocs-parser-myst` and `lsdocs-parser-pulldown-cmark`, are each one of
-them on its own, for a version other than the one built into lsdocs:
-install them with `cargo binstall lsdocs-parser-markdown` (both), or one
-with `pip install lsdocs-parser-myst` / `npm install -g @lsdocs/parser-myst`
-(`lsdocs-parser-pulldown-cmark`, `@lsdocs/parser-pulldown-cmark` for the
-other), then use it in place of the built-in with
+them on its own, for a version other than the one built into lsdocs.
+One package installs both: `cargo binstall lsdocs-parser-markdown`,
+`pip install lsdocs-parser-markdown` or
+`npm install -g @lsdocs/parser-markdown`. Then use one in place of the
+built-in with
 
 ```toml
 [[plugins]]
@@ -38,10 +38,11 @@ name = "markdown"
 command = ["lsdocs-parser-myst", "run-plugin"]
 ```
 
-Neither offers commands. `--version` prints the plugin's version and
-protocol version. Both take `lsdocs-parser-markdown`'s version; each
-is built with its dialect's feature (the defaults build both), and the
-PyPI packages are in `packaging/`.
+or, without installing, `command = ["uvx", "--from", "lsdocs-parser-markdown", "lsdocs-parser-myst", "run-plugin"]`
+(the package is not named like the executable). Neither offers commands.
+`--version` prints the plugin's version and protocol version. Both take
+`lsdocs-parser-markdown`'s version; each is built with its dialect's
+feature (the defaults build both).
 
 ## Known limitations
 

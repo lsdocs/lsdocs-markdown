@@ -47,17 +47,12 @@ jobs:
       github.event_name == 'pull_request'
       && startsWith(github.head_ref, 'release-plz-')
       && !github.event.pull_request.draft
-    strategy:
-      fail-fast: false
-      matrix:
-        exe: [lsdocs-parser-myst, lsdocs-parser-pulldown-cmark]
     uses: lsdocs/.github/.github/workflows/build-wheels.yml@main
     permissions:
       contents: read
     with:
-      working-directory: packaging/${{ matrix.exe }}
+      working-directory: crates/parser-markdown
       bindings: bin
-      artifact-prefix: ${{ matrix.exe }}-
 
   # The version the executables' npm packages get: lsdocs-parser-markdown's.
   exe-version:
@@ -83,19 +78,10 @@ jobs:
 
   npm-exe:
     needs: [exe-version, exe]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - exe: lsdocs-parser-myst
-            npm-name: "@lsdocs/parser-myst"
-          - exe: lsdocs-parser-pulldown-cmark
-            npm-name: "@lsdocs/parser-pulldown-cmark"
     uses: lsdocs/.github/.github/workflows/build-npm-bin.yml@main
     permissions:
       contents: read
     with:
-      binary: ${{ matrix.exe }}
-      npm-name: ${{ matrix.npm-name }}
+      binary: lsdocs-parser-myst lsdocs-parser-pulldown-cmark
+      npm-name: "@lsdocs/parser-markdown"
       version: ${{ needs.exe-version.outputs.version }}
-      artifact-name: npm-packages-${{ matrix.exe }}

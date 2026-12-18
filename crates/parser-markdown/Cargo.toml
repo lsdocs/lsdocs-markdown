@@ -6,6 +6,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+# The wheel's pyproject.toml (PyPI's lsdocs-parser-markdown) stays out of
+# the crate.
+exclude = ["pyproject.toml"]
 
 [lints]
 workspace = true
@@ -21,8 +24,8 @@ myst = ["dep:lsdocs-parser-myst", "dep:lsdocs-plugin-sdk"]
 
 # One executable per dialect, its plugin on its own (`run-plugin`), built
 # with its dialect's feature: both with the default features (`cargo
-# install`, cargo-binstall, the release archives), one in each PyPI
-# package (packaging/). A crate depending on this library builds neither.
+# install`, cargo-binstall, the release archives, the PyPI and npm
+# packages). A crate depending on this library builds neither.
 [[bin]]
 name = "lsdocs-parser-myst"
 required-features = ["myst"]

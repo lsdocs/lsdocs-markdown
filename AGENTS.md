@@ -55,8 +55,7 @@ shows them. `nur ci` runs what CI runs: run it before committing. Tools:
 
 | Path | What |
 |---|---|
-| `crates/parser-markdown` | `lsdocs-parser-markdown`: the Markdown parser plugins, one per dialect, each behind a feature (all on by default; at least one required). `pulldown-cmark` (`src/pulldown_cmark.rs`, plugin `parser-pulldown-cmark`) is here; `myst` re-exports `lsdocs-parser-myst`. Its executables (`src/bin`), one per dialect, each needing its dialect's feature (`required-features`). |
-| `packaging/<executable>` | One PyPI package per executable (`pyproject.toml`, maturin `bindings = "bin"`), building `crates/parser-markdown` with only that executable's feature, so its wheel holds only that executable. |
+| `crates/parser-markdown` | `lsdocs-parser-markdown`: the Markdown parser plugins, one per dialect, each behind a feature (all on by default; at least one required). `pulldown-cmark` (`src/pulldown_cmark.rs`, plugin `parser-pulldown-cmark`) is here; `myst` re-exports `lsdocs-parser-myst`. Its executables (`src/bin`), one per dialect, each needing its dialect's feature (`required-features`); `pyproject.toml` (maturin `bindings = "bin"`) puts both in PyPI's `lsdocs-parser-markdown`. |
 | `crates/parser-myst` | `lsdocs-parser-myst`: the MyST dialect (plugin `parser-myst`) on `markdown-it-rs`: `md.rs` sets up the parser, `plugins/` holds the MyST rules (each with node types of its own), `convert.rs` turns markdown-it's tree into the document shape. |
 
 A crate that cannot build without default features lists the features
