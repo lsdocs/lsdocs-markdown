@@ -6,6 +6,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+# The wheel's pyproject.toml (PyPI's lsdocs-parser-markdown) stays out of
+# the crate.
+exclude = ["pyproject.toml"]
 
 [lints]
 workspace = true
@@ -15,8 +18,21 @@ default = ["pulldown-cmark", "myst"]
 # Each dialect is its own lsdocs plugin; at least one must be enabled.
 # Markdown as the pulldown-cmark library reads it (`parser-pulldown-cmark`).
 pulldown-cmark = ["dep:lsdocs-plugin-sdk", "dep:pulldown-cmark", "dep:serde-saphyr", "dep:toml"]
-# MyST (`parser-myst`), from `lsdocs-parser-myst`.
-myst = ["dep:lsdocs-parser-myst"]
+# MyST (`parser-myst`), from `lsdocs-parser-myst`; the SDK (a dependency
+# of that crate already) for the `lsdocs-parser-myst` executable's `main`.
+myst = ["dep:lsdocs-parser-myst", "dep:lsdocs-plugin-sdk"]
+
+# One executable per dialect, its plugin on its own (`run-plugin`), built
+# with its dialect's feature: both with the default features (`cargo
+# install`, cargo-binstall, the release archives, the PyPI and npm
+# packages). A crate depending on this library builds neither.
+[[bin]]
+name = "lsdocs-parser-myst"
+required-features = ["myst"]
+
+[[bin]]
+name = "lsdocs-parser-pulldown-cmark"
+required-features = ["pulldown-cmark"]
 
 [dependencies]
 lsdocs-parser-myst = { workspace = true, optional = true }
@@ -32,3 +48,8 @@ serde_json.workspace = true
 # without a dialect).
 [package.metadata.lsdocs]
 msrv-features = ["pulldown-cmark"]
+
+# `cargo binstall lsdocs-parser-markdown` installs both executables from
+# the `lsdocs-parser-markdown/v<version>` release (tag.yml).
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/{ name }/v{ version }/{ name }-{ target }{ archive-suffix }"

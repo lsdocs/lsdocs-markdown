@@ -7,7 +7,8 @@ are plugins.
 The lsdocs plugins parsing Markdown into lsdocs' shared document shape,
 one per dialect. `crates/parser-markdown` (`lsdocs-parser-markdown`)
 has a Cargo feature per dialect, all on by default (at least one must be
-enabled); a site lists the plugin of the dialect it is written in.
+enabled); a site lists the plugin of the dialect it is written in. Each
+plugin is also an executable of the crate (see "The executables").
 
 | Feature | Plugin | Dialect |
 |---|---|---|
@@ -20,6 +21,28 @@ plugin's name in the site config:
 ```toml
 smart-punctuation = true
 ```
+
+## The executables
+
+lsdocs has both plugins built in. The crate's two executables,
+`lsdocs-parser-myst` and `lsdocs-parser-pulldown-cmark`, are each one of
+them on its own, for a version other than the one built into lsdocs.
+One package installs both: `cargo binstall lsdocs-parser-markdown`,
+`pip install lsdocs-parser-markdown` or
+`npm install -g @lsdocs/parser-markdown`. Then use one in place of the
+built-in with
+
+```toml
+[[plugins]]
+name = "markdown"
+command = ["lsdocs-parser-myst", "run-plugin"]
+```
+
+or, without installing, `command = ["uvx", "--from", "lsdocs-parser-markdown", "lsdocs-parser-myst", "run-plugin"]`
+(the package is not named like the executable). Neither offers commands.
+`--version` prints the plugin's version and protocol version. Both take
+`lsdocs-parser-markdown`'s version; each is built with its dialect's
+feature (the defaults build both).
 
 ## Known limitations
 

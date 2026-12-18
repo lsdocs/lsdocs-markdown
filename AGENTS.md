@@ -45,7 +45,9 @@ shows them. `nur ci` runs what CI runs: run it before committing. Tools:
   (`#![allow(clippy::unwrap_used)]`).
 - Licensing: `Apache-2.0 OR MIT`.
 - Publishing: merging release-plz's release PR publishes the bumped
-  crates to crates.io (`.github/workflows/release.yml`).
+  crates to crates.io (`.github/workflows/release.yml`); an
+  `lsdocs-parser-markdown/v*` tag releases its executables (archives,
+  PyPI, npm; `tag.yml`).
 - Record what is left open in README.md's TODO section, and what the code
   does not do (or does differently) under Known limitations.
 
@@ -53,7 +55,7 @@ shows them. `nur ci` runs what CI runs: run it before committing. Tools:
 
 | Path | What |
 |---|---|
-| `crates/parser-markdown` | `lsdocs-parser-markdown`: the Markdown parser plugins, one per dialect, each behind a feature (all on by default; at least one required). `pulldown-cmark` (`src/pulldown_cmark.rs`, plugin `parser-pulldown-cmark`) is here; `myst` re-exports `lsdocs-parser-myst`. |
+| `crates/parser-markdown` | `lsdocs-parser-markdown`: the Markdown parser plugins, one per dialect, each behind a feature (all on by default; at least one required). `pulldown-cmark` (`src/pulldown_cmark.rs`, plugin `parser-pulldown-cmark`) is here; `myst` re-exports `lsdocs-parser-myst`. Its executables (`src/bin`), one per dialect, each needing its dialect's feature (`required-features`); `pyproject.toml` (maturin `bindings = "bin"`) puts both in PyPI's `lsdocs-parser-markdown`. |
 | `crates/parser-myst` | `lsdocs-parser-myst`: the MyST dialect (plugin `parser-myst`) on `markdown-it-rs`: `md.rs` sets up the parser, `plugins/` holds the MyST rules (each with node types of its own), `convert.rs` turns markdown-it's tree into the document shape. |
 
 A crate that cannot build without default features lists the features

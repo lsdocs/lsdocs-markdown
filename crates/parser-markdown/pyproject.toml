@@ -1,0 +1,20 @@
+# The `lsdocs-parser-myst` and `lsdocs-parser-pulldown-cmark` executables on
+# PyPI, in one package as cargo-binstall installs them: maturin's
+# `bindings = "bin"` puts the crate's binaries in the wheel (built by
+# lsdocs/.github's build-wheels.yml with `bindings: bin`).
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "lsdocs-parser-markdown"
+description = "The lsdocs Markdown parser plugins (MyST, pulldown-cmark), as executables."
+license = "Apache-2.0 OR MIT"
+requires-python = ">=3.11"
+dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/lsdocs/lsdocs-markdown"
+
+[tool.maturin]
+bindings = "bin"

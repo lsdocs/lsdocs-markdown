@@ -27,3 +27,61 @@ jobs:
     uses: lsdocs/.github/.github/workflows/check-crates.yml@main
     permissions:
       contents: read
+
+  # The lsdocs-parser-myst and lsdocs-parser-pulldown-cmark executables:
+  # their archives, wheels and npm packages (artifacts unused).
+  exe:
+    if: >-
+      github.event_name == 'pull_request'
+      && startsWith(github.head_ref, 'release-plz-')
+      && !github.event.pull_request.draft
+    uses: lsdocs/.github/.github/workflows/build-bin.yml@main
+    permissions:
+      contents: read
+    with:
+      package: lsdocs-parser-markdown
+      binaries: lsdocs-parser-myst lsdocs-parser-pulldown-cmark
+
+  exe-wheels:
+    if: >-
+      github.event_name == 'pull_request'
+      && startsWith(github.head_ref, 'release-plz-')
+      && !github.event.pull_request.draft
+    uses: lsdocs/.github/.github/workflows/build-wheels.yml@main
+    permissions:
+      contents: read
+    with:
+      working-directory: crates/parser-markdown
+      bindings: bin
+
+  # The version the executables' npm packages get: lsdocs-parser-markdown's.
+  exe-version:
+    if: >-
+      github.event_name == 'pull_request'
+      && startsWith(github.head_ref, 'release-plz-')
+      && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: crates/parser-markdown/Cargo.toml
+          sparse-checkout-cone-mode: false
+      - id: version
+        run: >-
+          echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p'
+          crates/parser-markdown/Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+  npm-exe:
+    needs: [exe-version, exe]
+    uses: lsdocs/.github/.github/workflows/build-npm-bin.yml@main
+    permissions:
+      contents: read
+    with:
+      binary: lsdocs-parser-myst lsdocs-parser-pulldown-cmark
+      npm-name: "@lsdocs/parser-markdown"
+      version: ${{ needs.exe-version.outputs.version }}
