@@ -1,5 +1,12 @@
 # A `<crate>/v<version>` tag (pushed by release.yml after a release PR is
-# merged) gets its GitHub release, created with gh.
+# merged) gets its GitHub release, created with gh. A
+# `lsdocs-parser-markdown/v*` tag builds the crate's two executables,
+# `lsdocs-parser-myst` and `lsdocs-parser-pulldown-cmark`: their archives
+# (one per target holding both), attached to the release for
+# cargo-binstall (see crates/parser-markdown/Cargo.toml), their wheels
+# (PyPI, one package per executable, from packaging/<executable>) and their
+# npm packages (`@lsdocs/parser-myst` and `@lsdocs/parser-pulldown-cmark`,
+# each with one package per platform).
 name: Tag
 
 on:
@@ -15,3 +22,168 @@ jobs:
       contents: write
     steps:
       - uses: lsdocs/.github/.github/create-release@main
+
+  # The executables' archives (`lsdocs-parser-markdown-<target>.tgz`/`.zip`).
+  exe:
+    if: startsWith(github.ref_name, 'lsdocs-parser-markdown/v')
+    uses: lsdocs/.github/.github/workflows/build-bin.yml@main
+    permissions:
+      contents: read
+    with:
+      package: lsdocs-parser-markdown
+      binaries: lsdocs-parser-myst lsdocs-parser-pulldown-cmark
+
+  upload-exe:
+    needs: [release, exe]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bin-*
+          path: dist
+          merge-multiple: true
+      # --clobber: safe to re-run.
+      - name: Attach the archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  # Each executable's wheels (`bindings: bin`), artifacts prefixed with its
+  # name.
+  wheels:
+    if: startsWith(github.ref_name, 'lsdocs-parser-markdown/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        exe: [lsdocs-parser-myst, lsdocs-parser-pulldown-cmark]
+    uses: lsdocs/.github/.github/workflows/build-wheels.yml@main
+    permissions:
+      contents: read
+    with:
+      working-directory: packaging/${{ matrix.exe }}
+      bindings: bin
+      artifact-prefix: ${{ matrix.exe }}-
+
+  publish-pypi:
+    needs: [release, wheels]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      # PyPI trusted publishing
+      id-token: write
+    steps:
+      # Both packages' dists, in one directory.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "*-wheels-*"
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "*-sdist"
+          path: dist
+          merge-multiple: true
+      # Trusted publishing; files already on PyPI are skipped (safe to
+      # re-run).
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+  # The npm packages' version: the crate's.
+  node-version:
+    if: startsWith(github.ref_name, 'lsdocs-parser-markdown/v')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: echo "version=${TAG##*/v}" >> "$GITHUB_OUTPUT"
+
+  # Each executable's npm packages, in `npm-packages-<executable>`.
+  npm-exe:
+    needs: [node-version, exe]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - exe: lsdocs-parser-myst
+            npm-name: "@lsdocs/parser-myst"
+          - exe: lsdocs-parser-pulldown-cmark
+            npm-name: "@lsdocs/parser-pulldown-cmark"
+    uses: lsdocs/.github/.github/workflows/build-npm-bin.yml@main
+    permissions:
+      contents: read
+    with:
+      binary: ${{ matrix.exe }}
+      npm-name: ${{ matrix.npm-name }}
+      version: ${{ needs.node-version.outputs.version }}
+      artifact-name: npm-packages-${{ matrix.exe }}
+
+  publish-npm:
+    needs: [release, node-version, npm-exe]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      # npm trusted publishing (and provenance)
+      id-token: write
+    steps:
+      # One directory per executable: packages/npm-packages-<executable>.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: npm-packages-*
+          path: packages
+      # npm 11.15 or later, for trusted publishing and `npm stage`.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      # npm trusted publishing needs each package to exist already. For the
+      # first release, an npm token (without bypass-2FA) in the `release`
+      # environment's NPM_TOKEN secret stages each package instead: npm
+      # holds it until a maintainer approves it with 2FA (npmjs.com's
+      # Staged Packages tab, or `npm stage approve <id>`). Then set up
+      # trusted publishing and delete the secret; see lsdocs/.github's
+      # docs/releasing.md.
+      - name: Publish, each executable's platform packages first
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.node-version.outputs.version }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            npm config set "//registry.npmjs.org/:_authToken" "$NPM_TOKEN"
+            # Staged, without provenance.
+            cmd=(npm stage publish --access public)
+          else
+            cmd=(npm publish --provenance --access public)
+          fi
+          # A package whose version is already on npm is skipped (safe to
+          # re-run after a partial failure; a staged version not yet
+          # approved is not on npm, so reject it before a re-run).
+          publish() {
+            spec=$(tar -xOzf "$1" package/package.json | node -p 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); `${p.name}@${p.version}`')
+            if npm view "$spec" version >/dev/null 2>&1; then
+              echo "$spec is already published"
+            else
+              # ./: `npm stage publish` reads `packages/x.tgz` as a GitHub
+              # owner/repo, not a file.
+              "${cmd[@]}" "./$1"
+            fi
+          }
+          for dir in packages/npm-packages-*; do
+            # The main package (`@lsdocs/parser-myst` packs to
+            # `lsdocs-parser-myst-<version>.tgz`), published last.
+            main="$dir/${dir#packages/npm-packages-}-$VERSION.tgz"
+            if [ ! -f "$main" ]; then
+              echo "::error::no main package $main"
+              exit 1
+            fi
+            for pkg in "$dir"/*.tgz; do
+              [ "$pkg" = "$main" ] || publish "$pkg"
+            done
+            publish "$main"
+          done
