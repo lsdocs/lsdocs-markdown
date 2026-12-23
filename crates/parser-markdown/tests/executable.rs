@@ -11,7 +11,7 @@ fn reports_its_protocol(exe: &str, builtin: &str) {
     assert!(out.status.success(), "{exe} --version: {:?}", out.status);
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(stdout.contains(builtin), "{stdout}");
-    assert!(stdout.contains("protocol 0.9.0"), "{stdout}");
+    assert!(stdout.contains("protocol 0.9.1"), "{stdout}");
 }
 
 #[cfg(feature = "myst")]

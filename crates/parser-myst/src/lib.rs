@@ -40,6 +40,16 @@
 //!   text. It is the parser's one built-in ([`builtins`]).
 //! - Fragments (`fragment` in the request): no front matter is read, and
 //!   an inline fragment is the children of its one paragraph.
+//! - Dialect presets (a fragment's `dialect_preset`), for doc comments:
+//!   they add a dialect's markup to all of the above. A name that is none
+//!   of these is ignored. Section tags (`\param`, `@returns`) stay text.
+//!   - `doxygen`: `\c` and `\p` (code), `\b` (strong), `\e`, `\em` and
+//!     `\a` (emphasis) style the next word; `\f$x\f$` and `\f(x\f)` are
+//!     inline math, `\f[x\f]` display math, `\n` a line break; `\code` and
+//!     `\verbatim` blocks; lists of `-#` items (numbered) and of `\li` or
+//!     `\arg` items. `@` may stand for the backslash.
+//!   - `jsdoc`: `{@code x}` is code, `{@literal x}` text with no markup
+//!     read in it, and `{@label X}` shows nothing.
 
 mod convert;
 #[cfg(test)]
@@ -59,6 +69,7 @@ use lsdocs_plugin_sdk::protocol::{
 };
 use lsdocs_plugin_sdk::{BoxFuture, Context, Parser, Plugin, PluginResult};
 
+use crate::plugins::dialect::Preset;
 use crate::plugins::directive::EVAL_RST;
 
 /// What MyST builds in: `eval-rst`, whose text content is
@@ -106,6 +117,11 @@ impl Parser for Myst {
             &params.text,
             &params.syntax,
             params.fragment.is_none(),
+            params
+                .fragment
+                .as_ref()
+                .and_then(|f| f.dialect_preset.as_deref())
+                .and_then(Preset::named),
         );
         let mut dependencies = Vec::new();
         EvalRst {
@@ -194,6 +210,7 @@ impl EvalRst<'_> {
             text,
             fragment: Some(Fragment {
                 context: FragmentContext::Block,
+                ..Default::default()
             }),
             origin: offset.map(|offset| Origin {
                 source: source.clone(),
@@ -247,7 +264,7 @@ pub fn parse_with_syntax(
     input: &str,
     syntax: &Syntax,
 ) -> (Document, Vec<Diagnostic>) {
-    parse_text(source, input, syntax, true)
+    parse_text(source, input, syntax, true, None)
 }
 
 /// [`parse_with_syntax`], reading front matter only with `front_matter`.
@@ -256,9 +273,10 @@ fn parse_text(
     input: &str,
     syntax: &Syntax,
     front_matter: bool,
+    preset: Option<Preset>,
 ) -> (Document, Vec<Diagnostic>) {
     let text = lines::normalize(input);
-    let md = md::parser(syntax, front_matter);
+    let md = md::parser(syntax, front_matter, preset);
     // markdown-it-rs 0.7 can overflow on some input (its emphasis rule):
     // in builds with overflow checks that panics; report it, don't crash.
     let parsed = catch_unwind(AssertUnwindSafe(|| md.parse(&text.text)));

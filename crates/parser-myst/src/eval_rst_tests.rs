@@ -200,6 +200,7 @@ async fn fragments_have_no_front_matter_and_inline_ones_unwrap() {
     let block = |p: &mut ParseParams| {
         p.fragment = Some(lsdocs_plugin_sdk::protocol::Fragment {
             context: FragmentContext::Block,
+            ..Default::default()
         });
     };
     let (result, _) = parse("---\ntitle: x\n---\n\nText.\n", block).await;
@@ -209,6 +210,7 @@ async fn fragments_have_no_front_matter_and_inline_ones_unwrap() {
     let inline = |p: &mut ParseParams| {
         p.fragment = Some(lsdocs_plugin_sdk::protocol::Fragment {
             context: FragmentContext::Inline,
+            ..Default::default()
         });
     };
     let (result, _) = parse("Some *text*.", inline).await;
