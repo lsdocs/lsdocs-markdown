@@ -121,6 +121,12 @@ fn doxygen_line_break() {
 }
 
 #[test]
+fn doxygen_line_break_with_at() {
+    assert_eq!(read("a @n b", DOXYGEN), "p[a <br> b]");
+    assert_eq!(read("me@n.org", DOXYGEN), "p[me@n.org]");
+}
+
+#[test]
 fn escapes_are_characters() {
     assert_eq!(
         read("a \\@ \\# \\% \\< \\:: \\-- \\--- \\\\ b", DOXYGEN),
@@ -195,6 +201,44 @@ fn doxygen_code_blocks() {
         "block:(a\n  b\n)"
     );
     assert_eq!(read("\\codes\n", DOXYGEN), "p[\\codes]");
+}
+
+#[test]
+fn doxygen_code_at_any_indentation() {
+    for (input, expected) in [
+        (
+            "Example:\n    @code\n    int x = 0;\n\n      @return kept\n    @endcode\nAfter.",
+            "p[Example:]block:(int x = 0;\n\n  @return kept\n)p[After.]",
+        ),
+        (
+            "Example:\n\n        \\code\n        x\n        \\endcode",
+            "p[Example:]block:(x\n)",
+        ),
+        (
+            "\\li one\n     \\code\n     x\n     \\endcode",
+            "ul[li[one]]block:(x\n)",
+        ),
+        (
+            "- one\n\n      \\verbatim\n      x\n      \\endverbatim\n- two",
+            "ul[li[p[one]block:text(x\n)]li[p[two]]]",
+        ),
+        // Other indented text still goes on with the paragraph.
+        ("One\n    two\n    \\codes", "p[One\ntwo\n\\codes]"),
+    ] {
+        assert_eq!(read(input, DOXYGEN), expected, "{input}");
+    }
+}
+
+#[test]
+fn doxygen_code_in_numbered_items() {
+    for indent in ["  ", "   "] {
+        let input = format!("-# \\code\n{indent}x\n{indent}  y\n{indent}\\endcode\n-# b");
+        assert_eq!(
+            read(&input, DOXYGEN),
+            "ol[li[block:(x\n  y\n)]li[b]]",
+            "{input}"
+        );
+    }
 }
 
 #[test]

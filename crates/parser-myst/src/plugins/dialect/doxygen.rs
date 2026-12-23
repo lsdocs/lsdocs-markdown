@@ -8,7 +8,7 @@ use markdown_it::parser::extset::InlineRootExt;
 use markdown_it::parser::inline::{InlineRoot, InlineRule, InlineState};
 use markdown_it::plugins::cmark::block::fence::CodeFence;
 use markdown_it::plugins::cmark::block::list::{BulletList, ListItem, OrderedList};
-use markdown_it::plugins::cmark::block::paragraph::Paragraph;
+use markdown_it::plugins::cmark::block::paragraph::{Paragraph, ParagraphScanner};
 use markdown_it::plugins::cmark::inline::emphasis::{Em, Strong};
 use markdown_it::plugins::cmark::inline::newline::Hardbreak;
 use markdown_it::{MarkdownIt, Node};
@@ -25,6 +25,9 @@ pub(super) fn add(md: &mut MarkdownIt) {
     md.block.add_rule::<CodeScanner>().before_all();
     md.block.add_rule::<NumberedScanner>().before_all();
     md.block.add_rule::<LiScanner>().before_all();
+    md.block
+        .add_rule::<BeforeCodeScanner>()
+        .before::<ParagraphScanner>();
 }
 
 /// Inline commands starting with `MARKER`.
@@ -45,10 +48,12 @@ impl<const MARKER: char> InlineRule for CommandScanner<MARKER> {
             }
         }
         let (name, end) = command(text)?;
-        if name == "n" && MARKER == '\\' {
+        let starts = may_start(state.src[..state.pos].chars().next_back());
+        // `@n` may be an email address's.
+        if name == "n" && (starts || MARKER == '\\') {
             return Some((Node::new(Hardbreak), end));
         }
-        if !may_start(state.src[..state.pos].chars().next_back()) {
+        if !starts {
             return None;
         }
         let rest = &text[end..];
@@ -134,8 +139,8 @@ fn text_from(state: &mut BlockState, first: usize, at: usize) -> (Node, usize) {
     (Node::new(InlineRoot::new(text, mapping)), end)
 }
 
-/// `\code` through `\endcode`, and `\verbatim` through `\endverbatim`.
-/// Unclosed, they run to the end of their container.
+/// `\code` through `\endcode`, and `\verbatim` through `\endverbatim`, at
+/// any indentation. Unclosed, they run to the end of their container.
 struct CodeScanner;
 
 impl CodeScanner {
@@ -171,15 +176,23 @@ impl CodeScanner {
 
 impl BlockRule for CodeScanner {
     fn check(state: &mut BlockState) -> Option<()> {
-        Self::opening(line(state)?).map(|_| ())
+        Self::opening(state.get_line(state.line)).map(|_| ())
     }
 
     fn run(state: &mut BlockState) -> Option<(Node, usize)> {
         let start = state.line;
-        let first = line(state)?;
+        let first = state.get_line(start);
         let (end, language, at) = Self::opening(first)?;
         let mut text = first[at..].to_owned();
-        let indent = state.line_offsets[start].indent_nonspace.max(0) as usize;
+        // The code's margin: the start command's, or its least indented
+        // line's if that is less.
+        let indent = (start + 1..state.line_max)
+            .take_while(|&line| state.is_empty(line) || state.line_indent(line) >= 0)
+            .take_while(|&line| Self::closing(state.get_line(line), end).is_none())
+            .filter(|&line| !state.is_empty(line))
+            .map(|line| state.line_offsets[line].indent_nonspace)
+            .fold(state.line_offsets[start].indent_nonspace, i32::min)
+            .max(0) as usize;
         let mut content = String::new();
         let mut next = start;
         let mut after = None;
@@ -239,6 +252,40 @@ impl BlockRule for CodeScanner {
     }
 }
 
+/// A paragraph up to a code command indented as far as indented code,
+/// which the paragraph rule takes for more of its text.
+struct BeforeCodeScanner;
+
+impl BlockRule for BeforeCodeScanner {
+    fn check(_: &mut BlockState) -> Option<()> {
+        None
+    }
+
+    fn run(state: &mut BlockState) -> Option<(Node, usize)> {
+        let start = state.line;
+        let is_code = |state: &BlockState, line: usize| {
+            state.line_indent(line) >= state.md.max_indent
+                && CodeScanner::opening(state.get_line(line)).is_some()
+        };
+        (start + 1..state.line_max)
+            .take_while(|&line| !state.is_empty(line))
+            .find(|&line| is_code(state, line))?;
+        let mut end = start + 1;
+        while lazy(state, end) {
+            end += 1;
+        }
+        if end >= state.line_max || !is_code(state, end) {
+            return None;
+        }
+        let (text, mapping) = state.get_lines(start, end, state.blk_indent, false);
+        let mut paragraph = Node::new(Paragraph);
+        paragraph
+            .children
+            .push(Node::new(InlineRoot::new(text, mapping)));
+        Some((paragraph, end - start))
+    }
+}
+
 /// A list of `-#` items, nested by their indentation.
 struct NumberedScanner;
 
@@ -281,7 +328,11 @@ impl BlockRule for NumberedScanner {
             state.blk_indent = offsets.indent_nonspace.max(0) as usize + 2;
             state.tight = true;
             state.line_offsets[first].first_nonspace += text;
-            state.line_offsets[first].indent_nonspace = state.blk_indent as i32;
+            // Its first line is where it is written, unless that would make
+            // it indented code.
+            let spaces = Some(text - 2).filter(|&n| n < state.md.max_indent as usize);
+            state.line_offsets[first].indent_nonspace =
+                (state.blk_indent + spaces.unwrap_or_default()) as i32;
             let list = std::mem::replace(&mut state.node, Node::new(ListItem));
             state.md.block.tokenize(state);
             tight &= state.tight && !blank_before;
