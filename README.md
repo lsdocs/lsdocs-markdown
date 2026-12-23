@@ -13,7 +13,7 @@ plugin is also an executable of the crate (see "The executables").
 | Feature | Plugin | Dialect |
 |---|---|---|
 | `pulldown-cmark` | `parser-pulldown-cmark` | Markdown as the `pulldown-cmark` library reads it: CommonMark with GitHub tables, task lists and alerts, footnotes, definition lists, math, explicit heading ids and YAML/TOML front matter. Setting: `smart-punctuation` (off by default). |
-| `myst` | `parser-myst` | MyST, on markdown-it (the `markdown-it-rs` crate, the parser MyST is built on): the same constructs, plus directives in ```` ```{name} ```` and `:::{name}` fences (declared ones' content parsed in place, with the page's link references and footnotes), `` {name}`text` `` roles and `(label)=` targets. From `crates/parser-myst` (`lsdocs-parser-myst`). |
+| `myst` | `parser-myst` | MyST, on markdown-it (the `markdown-it-rs` crate, the parser MyST is built on): the same constructs, plus directives in ```` ```{name} ```` and `:::{name}` fences (declared ones' content parsed in place, with the page's link references and footnotes), `` {name}`text` `` roles and `(label)=` targets. For doc comments, presets add the markup of Doxygen (`\c word`, `\code`, `-#` lists) and of JSDoc (`{@code text}`). From `crates/parser-myst` (`lsdocs-parser-myst`). |
 
 Settings go in `.config/lsdocs/<name>/settings.toml`, `name` being the
 plugin's name in the site config:
@@ -62,6 +62,11 @@ feature (the defaults build both).
   project (parser-rst); without one, its content stays text, with a
   warning. Inside a block quote or list item its content is not one
   slice of the file, so its nodes and diagnostics point at the directive.
+- `parser-myst` reads math as inline text: a line of it that starts a
+  block (`- b`) ends it, in `$$` and in Doxygen's `\f[` alike.
+- In `parser-myst`'s `doxygen` preset, a command's word runs to the next
+  space: Markdown closed right after it (`**see \c foo**`,
+  `[see \c foo](url)`) is taken into the word.
 - `parser-myst` keeps pulldown-cmark's quirks where its output did
   (spans, footnote and math syntax), so sites read as before the move to
   markdown-it.
