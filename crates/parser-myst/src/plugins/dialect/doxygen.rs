@@ -1,12 +1,14 @@
 //! Doxygen's markup: the commands that style a word (`\c`, `\b`, `\e`),
-//! math (`\f$`), line breaks (`\n`), code blocks (`\code`, `\verbatim`)
-//! and lists (`-#`, `\li`). A command starts with `\` or `@`.
+//! math (`\f$`), line breaks (`\n`), code blocks (`\code`, `\verbatim`),
+//! lists (`-#`, `\li`), headings (`\section`) and labels (`\anchor`). A
+//! command starts with `\` or `@`.
 
 use markdown_it::common::sourcemap::SourcePos;
 use markdown_it::parser::block::{BlockRule, BlockState};
 use markdown_it::parser::extset::InlineRootExt;
 use markdown_it::parser::inline::{InlineRoot, InlineRule, InlineState};
 use markdown_it::plugins::cmark::block::fence::CodeFence;
+use markdown_it::plugins::cmark::block::heading::ATXHeading;
 use markdown_it::plugins::cmark::block::list::{BulletList, ListItem, OrderedList};
 use markdown_it::plugins::cmark::block::paragraph::{Paragraph, ParagraphScanner};
 use markdown_it::plugins::cmark::inline::emphasis::{Em, Strong};
@@ -16,6 +18,7 @@ use markdown_it::{MarkdownIt, Node};
 use super::{code, command, may_start, plain, word};
 use crate::plugins::lazy;
 use crate::plugins::math::Math;
+use crate::plugins::target::Target;
 
 pub(super) fn add(md: &mut MarkdownIt) {
     // Before the rules that would take their first character or line: a
@@ -25,6 +28,10 @@ pub(super) fn add(md: &mut MarkdownIt) {
     md.block.add_rule::<CodeScanner>().before_all();
     md.block.add_rule::<NumberedScanner>().before_all();
     md.block.add_rule::<LiScanner>().before_all();
+    md.block.add_rule::<SectionScanner>().before_all();
+    md.block
+        .add_rule::<AnchorScanner>()
+        .before::<ParagraphScanner>();
     md.block
         .add_rule::<BeforeCodeScanner>()
         .before::<ParagraphScanner>();
@@ -66,6 +73,7 @@ impl<const MARKER: char> InlineRule for CommandScanner<MARKER> {
         let len = from + word.len();
         let mut node = match name {
             "c" | "p" => return Some((code(word), len)),
+            "anchor" => return Some((Node::new(target(word)), len)),
             "b" => Node::new(Strong { marker: '*' }),
             "e" | "em" | "a" => Node::new(Em { marker: '*' }),
             _ => return None,
@@ -283,6 +291,82 @@ impl BlockRule for BeforeCodeScanner {
             .children
             .push(Node::new(InlineRoot::new(text, mapping)));
         Some((paragraph, end - start))
+    }
+}
+
+/// The label `name`.
+fn target(name: &str) -> Target {
+    Target {
+        label: name.to_owned(),
+    }
+}
+
+/// `\section name title` and those below it: a heading, and its label.
+struct SectionScanner;
+
+impl SectionScanner {
+    /// The heading's level, its name, and where its title is in the line.
+    fn section(state: &BlockState) -> Option<(u8, String, usize)> {
+        let line = line(state)?.trim_end();
+        let (command, end) = command(line)?;
+        let level = match command {
+            "section" => 1,
+            "subsection" => 2,
+            "subsubsection" => 3,
+            "paragraph" => 4,
+            _ => return None,
+        };
+        let argument = line[end..].trim_start();
+        let name = argument.split(char::is_whitespace).next()?;
+        if name.is_empty() || argument.len() == line.len() - end {
+            return None;
+        }
+        let title = argument[name.len()..].trim_start();
+        // Without a title, its name is.
+        let title = if title.is_empty() { argument } else { title };
+        Some((level, name.to_owned(), line.len() - title.len()))
+    }
+}
+
+impl BlockRule for SectionScanner {
+    fn check(state: &mut BlockState) -> Option<()> {
+        Self::section(state).map(|_| ())
+    }
+
+    fn run(state: &mut BlockState) -> Option<(Node, usize)> {
+        let (level, name, at) = Self::section(state)?;
+        let mut label = Node::new(target(&name));
+        label.srcmap = state.get_map(state.line, state.line);
+        // Before the heading, it names it.
+        state.node.children.push(label);
+        let title = state.get_line(state.line)[at..].trim_end().to_owned();
+        let mapping = vec![(0, state.line_offsets[state.line].first_nonspace + at)];
+        let mut heading = Node::new(ATXHeading { level });
+        heading
+            .children
+            .push(Node::new(InlineRoot::new(title, mapping)));
+        Some((heading, 1))
+    }
+}
+
+/// `\anchor name` on a line of its own, before a block: the block's label.
+/// Elsewhere it is inline (see [`CommandScanner`]).
+struct AnchorScanner;
+
+impl BlockRule for AnchorScanner {
+    fn check(_: &mut BlockState) -> Option<()> {
+        None
+    }
+
+    fn run(state: &mut BlockState) -> Option<(Node, usize)> {
+        let line = line(state)?;
+        let (name, end) = command(line)?;
+        let mut words = line[end..].split_whitespace();
+        let (Some(label), None) = (words.next(), words.next()) else {
+            return None;
+        };
+        let label = word(label);
+        (name == "anchor" && !label.is_empty()).then(|| (Node::new(target(label)), 1))
     }
 }
 

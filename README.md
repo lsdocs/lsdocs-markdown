@@ -13,7 +13,7 @@ plugin is also an executable of the crate (see "The executables").
 | Feature | Plugin | Dialect |
 |---|---|---|
 | `pulldown-cmark` | `parser-pulldown-cmark` | Markdown as the `pulldown-cmark` library reads it: CommonMark with GitHub tables, task lists and alerts, footnotes, definition lists, math, explicit heading ids and YAML/TOML front matter. Setting: `smart-punctuation` (off by default). |
-| `myst` | `parser-myst` | MyST, on markdown-it (the `markdown-it-rs` crate, the parser MyST is built on): the same constructs, plus directives in ```` ```{name} ```` and `:::{name}` fences (declared ones' content parsed in place, with the page's link references and footnotes), `` {name}`text` `` roles and `(label)=` targets. For doc comments, presets add the markup of Doxygen (`\c word`, `\code`, `-#` lists) and of JSDoc (`{@code text}`). From `crates/parser-myst` (`lsdocs-parser-myst`). |
+| `myst` | `parser-myst` | MyST, on markdown-it (the `markdown-it-rs` crate, the parser MyST is built on): the same constructs, plus directives in ```` ```{name} ```` and `:::{name}` fences (declared ones' content parsed in place, with the page's link references and footnotes), `` {name}`text` `` roles and `(label)=` targets. For doc comments, presets add the markup of Doxygen (`\c word`, `\code`, `-#` lists, `\section`) and of JSDoc (`{@code text}`). From `crates/parser-myst` (`lsdocs-parser-myst`). |
 
 Settings go in `.config/lsdocs/<name>/settings.toml`, `name` being the
 plugin's name in the site config:

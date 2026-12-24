@@ -47,7 +47,10 @@
 //!     `\a` (emphasis) style the next word; `\f$x\f$` and `\f(x\f)` are
 //!     inline math, `\f[x\f]` display math, `\n` a line break; `\code` and
 //!     `\verbatim` blocks; lists of `-#` items (numbered) and of `\li` or
-//!     `\arg` items. `@` may stand for the backslash.
+//!     `\arg` items; `\section name title`, `\subsection`,
+//!     `\subsubsection` and `\paragraph` are headings of levels 1 to 4,
+//!     labelled `name`; `\anchor name` is a label. `@` may
+//!     stand for the backslash.
 //!   - `jsdoc`: `{@code x}` is code, `{@literal x}` text with no markup
 //!     read in it, and `{@label X}` shows nothing.
 
