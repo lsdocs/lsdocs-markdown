@@ -1,5 +1,5 @@
 //! The dialect presets.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::time::{Duration, Instant};
 
@@ -431,4 +431,108 @@ fn unclosed_openers_are_linear() {
         let took = start.elapsed();
         assert!(took < Duration::from_secs(4), "{opener:?}: {took:?}");
     }
+}
+
+/// [`read`] with sections in short too, as `#id{h2[..]..}`, and labels, as
+/// `label(name)`, with the title of what the label names, if any.
+fn outline(input: &str) -> String {
+    sections(&nodes(input, DOXYGEN))
+}
+
+fn sections(nodes: &[Node]) -> String {
+    nodes
+        .iter()
+        .map(|node| match node {
+            Node::Section(s) => {
+                let id = s.id.as_deref().unwrap_or_default();
+                format!("#{id}{{{}}}", sections(&s.children))
+            }
+            Node::Heading(h) => format!("h{}[{}]", h.level, show(&h.children)),
+            Node::Paragraph(p) => format!("p[{}]", sections(&p.children)),
+            other => label(other),
+        })
+        .collect()
+}
+
+fn label(node: &Node) -> String {
+    match node {
+        Node::ObjectTarget(t) => {
+            assert_eq!((t.domain.as_str(), t.kind.as_str()), ("std", "label"));
+            assert_eq!(t.id, t.name);
+            match &t.display {
+                Some(title) => format!("label({}: {title})", t.name),
+                None => format!("label({})", t.name),
+            }
+        }
+        other => show_one(other),
+    }
+}
+
+#[test]
+fn doxygen_sections() {
+    assert_eq!(
+        outline("Text.\n\\section use How to \\c use it\nMore.\n@subsection a-b Two\n"),
+        "p[Text.]#use{h1[How to code(use) it]label(use: How to use it)\
+         p[More.]#a-b{h2[Two]label(a-b: Two)}}"
+    );
+    assert_eq!(
+        outline("\\subsubsection c Three\n\n   \\paragraph d Four  \n"),
+        "#c{h3[Three]label(c: Three)#d{h4[Four]label(d: Four)}}"
+    );
+    // Without a title, its name is.
+    assert_eq!(outline("\\section use\n"), "#use{h1[use]label(use: use)}");
+    // It ends a list.
+    assert_eq!(
+        outline("- a\n\\section b B\n"),
+        "ul[li[a]]#b{h1[B]label(b: B)}"
+    );
+    // No sections: no name, a longer command, code, another dialect.
+    for text in ["\\section", "\\sections a b", "a \\section b C"] {
+        assert_eq!(read(text, DOXYGEN), format!("p[{text}]"));
+    }
+    assert_eq!(
+        read("```\n\\section a B\n```\n", DOXYGEN),
+        "block:(\\section a B\n)"
+    );
+    assert_eq!(read("@section a B", JSDOC), "p[@section a B]");
+}
+
+#[test]
+fn doxygen_section_spans() {
+    let input = "One.\n\n\\section use How \\c so\n";
+    let nodes = nodes(input, DOXYGEN);
+    let Node::Section(section) = &nodes[1] else {
+        panic!("{nodes:?}");
+    };
+    let text = |node: &Node| {
+        let span = node.span().unwrap();
+        input[span.start as usize..span.end as usize].trim_end()
+    };
+    let [heading, label] = section.children.as_slice() else {
+        panic!("{section:?}");
+    };
+    assert_eq!(text(heading), "\\section use How \\c so");
+    assert_eq!(text(label), "\\section use How \\c so");
+    let title: Vec<&str> = heading.children().iter().map(text).collect();
+    assert_eq!(title, ["How", "\\c so"]);
+}
+
+#[test]
+fn doxygen_anchors() {
+    // On a line of its own, it names what follows.
+    assert_eq!(outline("\\anchor here\nText.\n"), "label(here)p[Text.]");
+    assert_eq!(
+        outline("@anchor here\n# Title\n"),
+        "#here{h1[Title]label(here: Title)}"
+    );
+    assert_eq!(
+        outline("Text \\anchor here and on.\n"),
+        "p[Text label(here) and on.]"
+    );
+    assert_eq!(
+        outline("Text\n\\anchor here\nand on.\n"),
+        "p[Text\nlabel(here)\nand on.]"
+    );
+    assert_eq!(outline("Text \\anchor\n"), "p[Text \\anchor]");
+    assert_eq!(outline("`\\anchor a`"), "p[code(\\anchor a)]");
 }
