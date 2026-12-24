@@ -223,6 +223,17 @@ impl Converter<'_> {
                 ..Image::default()
             })
         } else if let Some(image) = node.cast::<DialectImage>() {
+            // A figure has its id itself.
+            if let Some(id) = image.id.clone().filter(|_| !image.figure) {
+                out.push(Node::ObjectTarget(ObjectTarget {
+                    span: self.span(node),
+                    name: id.clone(),
+                    id,
+                    domain: "std".into(),
+                    kind: "label".into(),
+                    display: None,
+                }));
+            }
             self.dialect_image(node, image)
         } else if let Some(html) = node.cast::<HtmlBlock>() {
             Node::Raw(Raw {

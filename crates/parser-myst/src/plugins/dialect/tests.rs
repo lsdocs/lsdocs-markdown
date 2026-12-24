@@ -602,6 +602,23 @@ fn doxygen_images_in_a_line() {
         "p[The img(a.png An a title=An a h=1em) button.]"
     );
     assert_eq!(images("\\image{inline} html a.png"), "p[img(a.png)]");
+    // The sentence's punctuation is not the file's, nor the size's.
+    assert_eq!(
+        images(
+            "(\\image{inline} html a.png) and \\image{inline} html a.png, or \\image{inline} html a.png."
+        ),
+        "p[(img(a.png)) and img(a.png), or img(a.png).]"
+    );
+    assert_eq!(
+        images("See \\image{inline} html a.png \"A\" width=10px."),
+        "p[See img(a.png A title=A w=10px).]"
+    );
+    // Its anchor is a label.
+    let anchored = nodes("\\image{inline, anchor:zz} html a.png", DOXYGEN);
+    let [Node::ObjectTarget(label), Node::Image(_)] = anchored[0].children() else {
+        panic!("{anchored:?}");
+    };
+    assert_eq!(label.name, "zz");
 }
 
 #[test]
@@ -643,4 +660,21 @@ fn doxygen_image_spans() {
     assert_eq!(of(image), "\\image html a.png \"The \\b cap\"");
     assert_eq!(of(caption), "The \\b cap");
     assert_eq!(of(&caption.children()[1]), "\\b cap");
+}
+
+/// Options that are never closed do not take the rest of the text each.
+#[test]
+fn many_unclosed_doxygen_images_are_fast() {
+    let plain = "\\imagf{".repeat(1500);
+    let images = "\\image{".repeat(1500);
+    let time = |input: &str| {
+        let from = Instant::now();
+        read(input, DOXYGEN);
+        from.elapsed()
+    };
+    let (plain, images) = (time(&plain), time(&images));
+    assert!(
+        images < plain * 2 + Duration::from_millis(100),
+        "{images:?}, {plain:?}"
+    );
 }

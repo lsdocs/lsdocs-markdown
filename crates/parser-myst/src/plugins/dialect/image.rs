@@ -54,10 +54,14 @@ impl<'a> Written<'a> {
             return None;
         }
         let (mut inline, mut id) = (false, None);
-        if let Some((options, _)) = text[at..]
-            .strip_prefix('{')
-            .and_then(|rest| rest.split_once('}'))
-        {
+        if let Some(rest) = text[at..].strip_prefix('{') {
+            // Up to the next brace or command only: a text of unclosed ones
+            // would take quadratic time.
+            let end = rest.find(['{', '}', '\\', '@'])?;
+            let options = rest.split_at(end).0;
+            if !rest[end..].starts_with('}') {
+                return None;
+            }
             for option in options.split(',').map(str::trim) {
                 inline |= option == "inline";
                 id = option.strip_prefix("anchor:").map(str::trim).or(id);
@@ -65,18 +69,34 @@ impl<'a> Written<'a> {
             at += options.len() + 2;
         }
         let (_, format) = argument(text, &mut at)?;
-        let file = quoted(text, &mut at).or_else(|| argument(text, &mut at));
+        let mut file = quoted(text, &mut at);
+        // In a sentence, its punctuation follows.
+        let mut ended = false;
+        if file.is_none() {
+            file = argument(text, &mut at);
+            if let Some((from, name)) = file.filter(|_| inline) {
+                let name = unpunctuated(name);
+                ended = from + name.len() < at;
+                at = from + name.len();
+                file = Some((from, name));
+            }
+        }
         let mut out = Self {
             inline,
             id: id.filter(|id| !id.is_empty()),
             format: FORMATS.into_iter().find(|f| *f == format)?,
             file: file.map(|(_, file)| file).filter(|f| !f.is_empty())?,
-            caption: quoted(text, &mut at),
+            caption: if ended { None } else { quoted(text, &mut at) },
             width: None,
             height: None,
             len: at,
         };
-        while let Some((_, size)) = argument(text, &mut at) {
+        while !ended && let Some((from, mut size)) = argument(text, &mut at) {
+            if inline {
+                size = unpunctuated(size);
+                ended = from + size.len() < at;
+                at = from + size.len();
+            }
             if let Some(width) = size.strip_prefix("width=") {
                 out.width = length(width);
             } else if let Some(height) = size.strip_prefix("height=") {
@@ -102,6 +122,11 @@ impl<'a> Written<'a> {
             })
         })
     }
+}
+
+/// `word` without the punctuation it ends with.
+fn unpunctuated(word: &str) -> &str {
+    word.trim_end_matches(['.', ',', ';', ':', '!', '?', ')'])
 }
 
 /// The word after the whitespace at `at`, which moves past it, and where
