@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use lsdocs_plugin_sdk::doctree::{
-    Admonition, Align, BlockQuote, CodeBlock, Custom, Document, Emphasis, Heading, Image,
-    InlineCode, LineBreak, Link, List, ListItem, Metadata, Node, ObjectTarget, Paragraph, Raw,
-    Section, Span, Strong, Table, TableCell, TableRow, Text, ThematicBreak, Value, plain_text,
+    Admonition, Align, BlockQuote, Caption, CodeBlock, Custom, Document, Emphasis, Figure, Heading,
+    Image, InlineCode, LineBreak, Link, List, ListItem, Metadata, Node, ObjectTarget, Paragraph,
+    Raw, Section, Span, Strong, Table, TableCell, TableRow, Text, ThematicBreak, Value, plain_text,
 };
 use lsdocs_plugin_sdk::protocol::{Diagnostic, Severity};
 use markdown_it::Node as MdNode;
@@ -35,6 +35,7 @@ use markdown_it::plugins::html::html_block::HtmlBlock;
 use markdown_it::plugins::html::html_inline::HtmlInline;
 
 use crate::plugins::deflist::{DefinitionDescription, DefinitionList, DefinitionTerm};
+use crate::plugins::dialect::image::DialectImage;
 use crate::plugins::directive::{Directive, DirectiveArgument};
 use crate::plugins::footnote::{FootnoteDefinition, FootnoteReference};
 use crate::plugins::math::Math;
@@ -221,6 +222,19 @@ impl Converter<'_> {
                 title: image.title.clone().filter(|t| !t.is_empty()),
                 ..Image::default()
             })
+        } else if let Some(image) = node.cast::<DialectImage>() {
+            // A figure has its id itself.
+            if let Some(id) = image.id.clone().filter(|_| !image.figure) {
+                out.push(Node::ObjectTarget(ObjectTarget {
+                    span: self.span(node),
+                    name: id.clone(),
+                    id,
+                    domain: "std".into(),
+                    kind: "label".into(),
+                    display: None,
+                }));
+            }
+            self.dialect_image(node, image)
         } else if let Some(html) = node.cast::<HtmlBlock>() {
             Node::Raw(Raw {
                 span: self.block_span(node),
@@ -351,6 +365,41 @@ impl Converter<'_> {
             return;
         };
         push(out, converted);
+    }
+
+    /// A dialect's image: in a sentence, its text is what it shows; as a
+    /// figure, the caption.
+    fn dialect_image(&mut self, node: &MdNode, image: &DialectImage) -> Node {
+        let text = image.text.clone().filter(|_| !image.figure);
+        let inner = Node::Image(Image {
+            span: self.span(node),
+            url: image.url.clone(),
+            alt: text.clone().unwrap_or_default(),
+            title: text.filter(|t| !t.is_empty()),
+            width: image.width.clone(),
+            height: image.height.clone(),
+            ..Image::default()
+        });
+        if !image.figure {
+            return inner;
+        }
+        let caption = self.nodes(&node.children);
+        let mut children = vec![inner];
+        if let (Some(first), Some(last)) = (caption.first(), caption.last()) {
+            children.push(Node::Caption(Caption {
+                span: first
+                    .span()
+                    .zip(last.span())
+                    .map(|(first, last)| Span::new(first.start, last.end)),
+                children: caption,
+            }));
+        }
+        Node::Figure(Figure {
+            span: self.block_span(node),
+            id: image.id.clone(),
+            children,
+            ..Figure::default()
+        })
     }
 
     fn heading(&mut self, node: &MdNode, level: u8) -> Node {

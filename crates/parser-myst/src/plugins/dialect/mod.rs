@@ -3,6 +3,7 @@
 //! section tags (`\param`, `@returns`) are not markup, and stay text.
 
 mod doxygen;
+pub(crate) mod image;
 mod jsdoc;
 #[cfg(test)]
 mod tests;
@@ -34,7 +35,10 @@ impl Preset {
 /// Adds the rules of `preset`.
 pub(crate) fn add(md: &mut MarkdownIt, preset: Preset) {
     match preset {
-        Preset::Doxygen => doxygen::add(md),
+        Preset::Doxygen => {
+            doxygen::add(md);
+            image::add(md);
+        }
         Preset::Jsdoc => jsdoc::add(md),
     }
 }
