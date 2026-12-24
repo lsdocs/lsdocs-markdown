@@ -365,7 +365,8 @@ impl BlockRule for AnchorScanner {
         let (Some(label), None) = (words.next(), words.next()) else {
             return None;
         };
-        (name == "anchor").then(|| (Node::new(target(label)), 1))
+        let label = word(label);
+        (name == "anchor" && !label.is_empty()).then(|| (Node::new(target(label)), 1))
     }
 }
 

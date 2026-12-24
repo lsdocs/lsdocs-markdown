@@ -533,6 +533,9 @@ fn doxygen_anchors() {
         outline("Text\n\\anchor here\nand on.\n"),
         "p[Text\nlabel(here)\nand on.]"
     );
+    // The same name wherever it is.
+    assert_eq!(outline("\\anchor here.\nText.\n"), "label(here)p[Text.]");
+    assert_eq!(outline("Text \\anchor here.\n"), "p[Text label(here).]");
     assert_eq!(outline("Text \\anchor\n"), "p[Text \\anchor]");
     assert_eq!(outline("`\\anchor a`"), "p[code(\\anchor a)]");
 }
