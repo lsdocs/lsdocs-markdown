@@ -539,3 +539,108 @@ fn doxygen_anchors() {
     assert_eq!(outline("Text \\anchor\n"), "p[Text \\anchor]");
     assert_eq!(outline("`\\anchor a`"), "p[code(\\anchor a)]");
 }
+
+/// [`read`] with images in short too: `img(url alt? title? WxH?)`, and
+/// figures, as `fig#id[..]` with `cap[..]`.
+fn images(input: &str) -> String {
+    fn one(node: &Node) -> String {
+        let inner = || node.children().iter().map(one).collect::<String>();
+        match node {
+            Node::Figure(f) => format!(
+                "fig{}[{}]",
+                f.id.as_ref().map_or(String::new(), |id| format!("#{id}")),
+                inner()
+            ),
+            Node::Caption(_) => format!("cap[{}]", inner()),
+            Node::Paragraph(_) => format!("p[{}]", inner()),
+            Node::Image(i) => {
+                let parts = [
+                    Some(i.url.clone()),
+                    Some(i.alt.clone()).filter(|a| !a.is_empty()),
+                    i.title.as_ref().map(|t| format!("title={t}")),
+                    i.width.as_ref().map(|w| format!("w={w}")),
+                    i.height.as_ref().map(|h| format!("h={h}")),
+                ];
+                format!(
+                    "img({})",
+                    parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
+                )
+            }
+            other => show_one(other),
+        }
+    }
+    nodes(input, DOXYGEN).iter().map(one).collect()
+}
+
+#[test]
+fn doxygen_images() {
+    assert_eq!(images("\\image html a.png"), "fig[img(a.png)]");
+    assert_eq!(
+        images("One.\n@image html img/a.png \"How \\c it works\" width=400 height=50%\nTwo."),
+        "p[One.]fig[img(img/a.png w=400px h=50%)cap[How code(it) works]]p[Two.]"
+    );
+    assert_eq!(
+        images("\\image{anchor:flow} html \"my flow.png\" width=10cm"),
+        "fig#flow[img(my%20flow.png w=10cm)]"
+    );
+    // Absolute ones, and those on other sites.
+    assert_eq!(
+        images("\\image html \"C:\\my docs\\a#1.png\""),
+        "fig[img(C:/my%20docs/a%231.png)]"
+    );
+    assert_eq!(images("\\image html /srv/a.png"), "fig[img(/srv/a.png)]");
+    assert_eq!(
+        images("\\image html https://x.org/a.png?b#c"),
+        "fig[img(https://x.org/a.png?b#c)]"
+    );
+}
+
+#[test]
+fn doxygen_images_in_a_line() {
+    assert_eq!(
+        images("The \\image{inline} html a.png \"An a\" height=1em button.\n"),
+        "p[The img(a.png An a title=An a h=1em) button.]"
+    );
+    assert_eq!(images("\\image{inline} html a.png"), "p[img(a.png)]");
+}
+
+#[test]
+fn doxygen_images_of_other_formats() {
+    assert_eq!(
+        images("\\image html a.png\n\\image latex a.eps \"A\" width=\\textwidth\nText."),
+        "fig[img(a.png)]p[Text.]"
+    );
+    assert_eq!(images("A\\image{inline} b"), "p[A\\image{inline} b]");
+    assert_eq!(images("An \\image{inline} rtf a.png x"), "p[An  x]");
+    // No image: text.
+    for text in [
+        "\\image",
+        "\\image html",
+        "\\images html a.png",
+        "\\image a.png",
+    ] {
+        assert_eq!(images(text), format!("p[{text}]"));
+    }
+    assert_eq!(
+        images("\\image html a.png Not quoted"),
+        "p[\\image html a.png Not quoted]"
+    );
+    assert_eq!(read("@image html a.png", JSDOC), "p[@image html a.png]");
+}
+
+#[test]
+fn doxygen_image_spans() {
+    let input = "One.\n\n  \\image html a.png \"The \\b cap\"\n";
+    let nodes = nodes(input, DOXYGEN);
+    let of = |node: &Node| {
+        let span = node.span().unwrap();
+        input[span.start as usize..span.end as usize].trim_end()
+    };
+    assert_eq!(of(&nodes[1]), "\\image html a.png \"The \\b cap\"");
+    let [image, caption] = nodes[1].children() else {
+        panic!("{nodes:?}");
+    };
+    assert_eq!(of(image), "\\image html a.png \"The \\b cap\"");
+    assert_eq!(of(caption), "The \\b cap");
+    assert_eq!(of(&caption.children()[1]), "\\b cap");
+}

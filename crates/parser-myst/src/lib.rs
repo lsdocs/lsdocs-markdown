@@ -49,8 +49,11 @@
 //!     `\verbatim` blocks; lists of `-#` items (numbered) and of `\li` or
 //!     `\arg` items; `\section name title`, `\subsection`,
 //!     `\subsubsection` and `\paragraph` are headings of levels 1 to 4,
-//!     labelled `name`; `\anchor name` is a label. `@` may
-//!     stand for the backslash.
+//!     labelled `name`; `\anchor name` is a label;
+//!     `\image html file "caption" width=400px` on a line of its own is a
+//!     figure (`{anchor:id}` gives it an id), and `\image{inline}` an image
+//!     in the sentence. Images for other formats than `html` are left out.
+//!     `@` may stand for the backslash.
 //!   - `jsdoc`: `{@code x}` is code, `{@literal x}` text with no markup
 //!     read in it, and `{@label X}` shows nothing.
 
