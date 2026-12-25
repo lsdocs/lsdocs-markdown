@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/lsdocs/lsdocs-markdown/compare/lsdocs-parser-markdown/v0.1.0...lsdocs-parser-markdown/v0.2.0) - 2026-12-25
+
+### Added
+
+- presets for Doxygen's and JSDoc's markup ([#38](https://github.com/lsdocs/lsdocs-markdown/pull/38))
+- the lsdocs-parser-myst and lsdocs-parser-pulldown-cmark executables ([#34](https://github.com/lsdocs/lsdocs-markdown/pull/34))
+- [**breaking**] Markdown dialects as features (pulldown-cmark, myst) ([#14](https://github.com/lsdocs/lsdocs-markdown/pull/14))
+
+### Fixed
+
+- a README for the PyPI package ([#35](https://github.com/lsdocs/lsdocs-markdown/pull/35))
+- build with diagnostics' fixes and lint fields ([#31](https://github.com/lsdocs/lsdocs-markdown/pull/31))
+- build against doctree's new image and table cell fields ([#29](https://github.com/lsdocs/lsdocs-markdown/pull/29))
+
+### Other
+
+- bump lsdocs-plugin-sdk (protocol 0.10.1) ([#46](https://github.com/lsdocs/lsdocs-markdown/pull/46))
+- bump lsdocs-plugin-sdk (protocol 0.10.0) ([#44](https://github.com/lsdocs/lsdocs-markdown/pull/44))
+- bump lsdocs-plugin-sdk (protocol 0.9.0) ([#37](https://github.com/lsdocs/lsdocs-markdown/pull/37))
+
 ### Added
 
 - Dialects as features, all on by default (at least one is required),
