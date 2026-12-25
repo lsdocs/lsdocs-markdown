@@ -46,6 +46,8 @@ fn show_one(node: &Node) -> String {
         Node::List(l) => format!("{}[{}]", if l.ordered { "ol" } else { "ul" }, inner()),
         Node::BlockQuote(_) => format!("quote[{}]", inner()),
         Node::ListItem(_) => format!("li[{}]", inner()),
+        Node::Raw(r) => format!("raw({})", r.value.trim_end()),
+        Node::Link(l) => format!("link({})", l.url),
         other => format!("{other:?}"),
     }
 }
@@ -677,4 +679,84 @@ fn many_unclosed_doxygen_images_are_fast() {
         images < plain * 2 + Duration::from_millis(100),
         "{images:?}, {plain:?}"
     );
+}
+
+#[test]
+fn doxygen_tags_that_are_not_html_are_text() {
+    let same = |input: &str| assert_eq!(read(input, DOXYGEN), format!("p[{input}]"));
+    same("See Vec<bool>.");
+    same("A Vec<Vec<int>>, a Map<Key, Vec<Item>> or a </T>.");
+    same("The path is <root>/<file name=\"x\">.");
+    // Names of HTML's tags are in one case.
+    same("A Vec<Object>, Vec<Data> or Vec<Time>.");
+    // Markup around them is read.
+    assert_eq!(
+        read("**Vec<bool>** and `Vec<bool>`, *a<T>*", DOXYGEN),
+        "p[strong(Vec<bool>) and code(Vec<bool>), em(a<T>)]"
+    );
+    assert_eq!(read("Vec<bool>", None), "p[Vecraw(<bool>)]");
+    assert_eq!(read("Vec<bool>", JSDOC), "p[Vecraw(<bool>)]");
+}
+
+#[test]
+fn doxygen_reads_html_tags() {
+    assert_eq!(
+        read("a<br>b <B>c</B> <a href=\"x\">d</a><!-- e -->", DOXYGEN),
+        "p[araw(<br>)b raw(<B>)craw(</B>) raw(<a href=\"x\">)draw(</a>)raw(<!-- e -->)]"
+    );
+    assert_eq!(
+        read("H<sub>2</sub>O<h1 >", DOXYGEN),
+        "p[Hraw(<sub>)2raw(</sub>)Oraw(<h1 >)]"
+    );
+    // XML documentation comments.
+    assert_eq!(
+        read("A <c>b</c> <see cref=\"b\"/>", DOXYGEN),
+        "p[A raw(<c>)braw(</c>) raw(<see cref=\"b\"/>)]"
+    );
+    assert_eq!(
+        read(
+            "One.\n<table>\n<tr><td>a</td></tr>\n</table>\n\nTwo.",
+            DOXYGEN
+        ),
+        "p[One.]raw(<table>\n<tr><td>a</td></tr>\n</table>)p[Two.]"
+    );
+    assert_eq!(read("<span>\na *b*", DOXYGEN), "raw(<span>\na *b*)");
+}
+
+#[test]
+fn doxygen_line_of_a_tag_that_is_not_html() {
+    assert_eq!(
+        read("<T>\nis *any* type.", DOXYGEN),
+        "p[<T>\nis em(any) type.]"
+    );
+    assert_eq!(read("</Item>", DOXYGEN), "p[</Item>]");
+    assert_eq!(read("<T>", None), "raw(<T>)");
+}
+
+#[test]
+fn doxygen_qualified_types_are_not_links() {
+    assert_eq!(
+        read("A Vec<std::string>, <geo::Id&>.", DOXYGEN),
+        "p[A Vec<std::string>, <geo::Id&>.]"
+    );
+    assert_eq!(
+        read("<https://x.org/a::b> <mailto:a@b.org>", DOXYGEN),
+        "p[link(https://x.org/a::b) link(mailto:a@b.org)]"
+    );
+    assert_eq!(read("<std::string>", None), "p[link(std::string)]");
+}
+
+#[test]
+fn doxygen_type_named_like_a_block_tag_stays_in_its_paragraph() {
+    assert_eq!(read("Takes a\n<Title>", DOXYGEN), "p[Takes a\n<Title>]");
+    assert_eq!(
+        read("**bold\n<Option> more**", DOXYGEN),
+        "p[strong(bold\n<Option> more)]"
+    );
+    assert_eq!(
+        read("> quote\n<Option> lazy", DOXYGEN),
+        "quote[p[quote\n<Option> lazy]]"
+    );
+    assert_eq!(read("a\n<Option", DOXYGEN), "p[a\n<Option]");
+    assert_eq!(read("One.\n<table>", DOXYGEN), "p[One.]raw(<table>)");
 }

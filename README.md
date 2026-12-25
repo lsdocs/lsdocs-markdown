@@ -66,7 +66,9 @@ feature (the defaults build both).
   block (`- b`) ends it, in `$$` and in Doxygen's `\f[` alike.
 - In `parser-myst`'s `doxygen` preset, a command's word runs to the next
   space: Markdown closed right after it (`**see \c foo**`,
-  `[see \c foo](url)`) is taken into the word.
+  `[see \c foo](url)`) is taken into the word. A type's argument named as
+  one of HTML's tags, in lower or upper case (`Vec<U>`), is read as the tag,
+  as in Doxygen: write `\c Vec<U>`.
 - `parser-myst` keeps pulldown-cmark's quirks where its output did
   (spans, footnote and math syntax), so sites read as before the move to
   markdown-it.

@@ -3,6 +3,7 @@
 //! section tags (`\param`, `@returns`) are not markup, and stay text.
 
 mod doxygen;
+mod html;
 pub(crate) mod image;
 mod jsdoc;
 #[cfg(test)]
@@ -29,6 +30,14 @@ impl Preset {
             "jsdoc" => Some(Self::Jsdoc),
             _ => None,
         }
+    }
+}
+
+/// Adds the rules for HTML, as `preset` reads it.
+pub(crate) fn add_html(md: &mut MarkdownIt, preset: Option<Preset>) {
+    match preset {
+        Some(Preset::Doxygen) => html::add(md),
+        Some(Preset::Jsdoc) | None => markdown_it::plugins::html::add(md),
     }
 }
 

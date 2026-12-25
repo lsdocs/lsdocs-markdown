@@ -2,7 +2,7 @@
 
 use lsdocs_plugin_sdk::protocol::Syntax;
 use markdown_it::MarkdownIt;
-use markdown_it::plugins::{cmark, extra, html};
+use markdown_it::plugins::{cmark, extra};
 
 use crate::plugins::dialect::{self, Preset};
 use crate::plugins::{deflist, directive, footnote, math, role, target};
@@ -13,7 +13,7 @@ use crate::plugins::{deflist, directive, footnote, math, role, target};
 pub(crate) fn parser(syntax: &Syntax, front_matter: bool, preset: Option<Preset>) -> MarkdownIt {
     let mut md = MarkdownIt::new();
     cmark::add(&mut md);
-    html::add(&mut md);
+    dialect::add_html(&mut md, preset);
     extra::tables::add(&mut md);
     extra::tasklist::add(&mut md);
     if front_matter {
