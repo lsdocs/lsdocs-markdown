@@ -745,3 +745,18 @@ fn doxygen_qualified_types_are_not_links() {
     );
     assert_eq!(read("<std::string>", None), "p[link(std::string)]");
 }
+
+#[test]
+fn doxygen_type_named_like_a_block_tag_stays_in_its_paragraph() {
+    assert_eq!(read("Takes a\n<Title>", DOXYGEN), "p[Takes a\n<Title>]");
+    assert_eq!(
+        read("**bold\n<Option> more**", DOXYGEN),
+        "p[strong(bold\n<Option> more)]"
+    );
+    assert_eq!(
+        read("> quote\n<Option> lazy", DOXYGEN),
+        "quote[p[quote\n<Option> lazy]]"
+    );
+    assert_eq!(read("a\n<Option", DOXYGEN), "p[a\n<Option]");
+    assert_eq!(read("One.\n<table>", DOXYGEN), "p[One.]raw(<table>)");
+}

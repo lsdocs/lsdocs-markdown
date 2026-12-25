@@ -53,8 +53,9 @@
 //!     `\image html file "caption" width=400px` on a line of its own is a
 //!     figure (`{anchor:id}` gives it an id), and `\image{inline}` an image
 //!     in the sentence. Images for other formats than `html` are left out.
-//!     A tag that is not one of HTML's is text (`Vec<bool>`), and so is a
-//!     qualified name in angle brackets (`<std::string>`).
+//!     A tag that is not one of HTML's is text (`Vec<bool>`), and so are
+//!     one in mixed case (`Vec<Object>`) and a qualified name in angle
+//!     brackets (`<std::string>`).
 //!     `@` may stand for the backslash.
 //!   - `jsdoc`: `{@code x}` is code, `{@literal x}` text with no markup
 //!     read in it, and `{@label X}` shows nothing.

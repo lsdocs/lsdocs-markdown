@@ -1,6 +1,7 @@
 //! HTML in Doxygen's comments. A tag that is not one of HTML's is text, as
 //! in Doxygen: comments name types with arguments (`Vec<bool>`), which
-//! Markdown would read as text and a tag.
+//! Markdown would read as text and a tag. Unlike in Doxygen, so is one in
+//! mixed case (`Vec<Object>`), which is a type's name rather than a tag.
 
 use markdown_it::parser::block::{BlockRule, BlockState};
 use markdown_it::parser::inline::{InlineRule, InlineState};
@@ -34,6 +35,9 @@ impl BlockRule for BlockScanner {
     const NAMES: &'static [&'static str] = &["html_block"];
 
     fn check(state: &mut BlockState) -> Option<()> {
+        if is_text(state.get_line(state.line)) {
+            return None;
+        }
         HtmlBlockScanner::check(state)
     }
 
@@ -60,7 +64,8 @@ fn is_text(text: &str) -> bool {
     if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
         return false;
     }
-    let is_tag = rest.starts_with(['>', ' ', '\t', '\n']) || rest.starts_with("/>");
+    let is_tag =
+        rest.is_empty() || rest.starts_with(['>', ' ', '\t', '\n']) || rest.starts_with("/>");
     rest.starts_with("::") || is_tag && !is_html(name)
 }
 
@@ -84,13 +89,14 @@ const HTML: &[&str] = &[
     "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header",
     "hgroup", "hr", "html", "i", "iframe", "img", "input", "ins", "kbd",
     "label", "legend", "li", "link", "main", "map", "mark", "marquee",
-    "menu", "meta", "meter", "nav", "nobr", "noframes", "noscript", "object",
-    "ol", "optgroup", "option", "output", "p", "param", "picture", "pre",
-    "progress", "q", "rp", "rt", "ruby", "s", "samp", "script", "search",
-    "section", "select", "small", "source", "span", "strike", "strong",
-    "style", "sub", "summary", "sup", "table", "tbody", "td", "template",
-    "textarea", "tfoot", "th", "thead", "time", "title", "tr", "track", "tt",
-    "u", "ul", "var", "video", "wbr",
+    "menu", "menuitem", "meta", "meter", "multicol", "nav", "nobr",
+    "noembed", "noframes", "noscript", "object", "ol", "optgroup", "option",
+    "output", "p", "param", "picture", "plaintext", "pre", "progress", "q",
+    "rb", "rp", "rt", "rtc", "ruby", "s", "samp", "script", "search",
+    "section", "select", "slot", "small", "source", "span", "strike",
+    "strong", "style", "sub", "summary", "sup", "table", "tbody", "td",
+    "template", "textarea", "tfoot", "th", "thead", "time", "title", "tr",
+    "track", "tt", "u", "ul", "var", "video", "wbr", "xmp",
 ];
 
 /// The tags of XML documentation comments (`<see cref="..."/>`).
