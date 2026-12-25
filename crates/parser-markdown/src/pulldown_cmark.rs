@@ -325,7 +325,7 @@ impl Builder {
                     span,
                     language,
                     info,
-                    value: String::new(),
+                    ..CodeBlock::default()
                 })
             }
             Tag::HtmlBlock => Frame::Html(Raw {

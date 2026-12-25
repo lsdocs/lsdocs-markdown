@@ -149,13 +149,13 @@ impl Converter<'_> {
                 language,
                 info,
                 value: fence.content.clone(),
+                ..CodeBlock::default()
             })
         } else if let Some(code) = node.cast::<MdCodeBlock>() {
             Node::CodeBlock(CodeBlock {
                 span: self.block_span(node),
-                language: None,
-                info: None,
                 value: code.content.clone(),
+                ..CodeBlock::default()
             })
         } else if node.is::<BulletList>() {
             Node::List(List {
