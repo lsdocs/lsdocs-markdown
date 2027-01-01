@@ -284,6 +284,7 @@ impl Builder {
                 }
                 .into(),
                 title: None,
+                collapsible: None,
                 children: vec![],
             })),
             Tag::FootnoteDefinition(label) => {

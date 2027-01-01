@@ -37,7 +37,14 @@
 //!   spans point into the file when the content is one slice of it, and
 //!   at the directive otherwise (inside a block quote, say). Parsed
 //!   without a host ([`parse`]), it stays a `directive` node holding the
-//!   text. It is the parser's one built-in ([`builtins`]).
+//!   text.
+//! - The admonitions `attention`, `caution`, `danger`, `error`, `hint`,
+//!   `important`, `note`, `tip` and `warning`, and `admonition`, whose
+//!   argument is its title: `admonition` nodes, unless a plugin declares a
+//!   directive of the name. Text on the opening line of the others starts
+//!   their first paragraph (other block markup there is text). Options: `class` (the first is the kind of an
+//!   `admonition`), `name` (a label) and `collapsible`. These and
+//!   `eval-rst` are the parser's built-ins ([`builtins`]).
 //! - Fragments (`fragment` in the request): no front matter is read, and
 //!   an inline fragment is the children of its one paragraph.
 //! - Dialect presets (a fragment's `dialect_preset`), for doc comments:
@@ -60,6 +67,9 @@
 //!   - `jsdoc`: `{@code x}` is code, `{@literal x}` text with no markup
 //!     read in it, and `{@label X}` shows nothing.
 
+mod admonition;
+#[cfg(test)]
+mod admonition_tests;
 mod convert;
 #[cfg(test)]
 mod eval_rst_tests;
@@ -82,20 +92,22 @@ use crate::plugins::dialect::Preset;
 use crate::plugins::directive::EVAL_RST;
 
 /// What MyST builds in: `eval-rst`, whose text content is
-/// reStructuredText. No roles.
+/// reStructuredText, and the admonitions. No roles.
 pub fn builtins() -> Builtins {
-    Builtins {
-        directives: vec![DirectiveSyntax {
-            name: EVAL_RST.into(),
-            content: ContentSyntax::Text,
-            description: Some(
-                "Embeds reStructuredText in a Markdown document.\n\n\
+    let mut directives = vec![DirectiveSyntax {
+        name: EVAL_RST.into(),
+        content: ContentSyntax::Text,
+        description: Some(
+            "Embeds reStructuredText in a Markdown document.\n\n\
                  The content is parsed as reStructuredText and its output takes the \
                  directive's place."
-                    .into(),
-            ),
-            ..DirectiveSyntax::default()
-        }],
+                .into(),
+        ),
+        ..DirectiveSyntax::default()
+    }];
+    directives.extend_from_slice(admonition::syntax());
+    Builtins {
+        directives,
         roles: Vec::new(),
     }
 }
@@ -1032,10 +1044,25 @@ Text.
     }
 
     #[test]
-    fn myst_builds_in_eval_rst() {
+    fn myst_builds_in_eval_rst_and_admonitions() {
         let b = builtins();
         let names: Vec<&str> = b.directives.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(names, ["eval-rst"]);
+        assert_eq!(
+            names,
+            [
+                "eval-rst",
+                "attention",
+                "caution",
+                "danger",
+                "error",
+                "hint",
+                "important",
+                "note",
+                "tip",
+                "warning",
+                "admonition"
+            ]
+        );
         assert_eq!(b.directives[0].content, ContentSyntax::Text);
         assert!(b.roles.is_empty());
     }

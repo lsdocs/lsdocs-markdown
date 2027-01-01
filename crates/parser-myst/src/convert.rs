@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 
 use lsdocs_plugin_sdk::doctree::{
-    Admonition, Align, BlockQuote, Caption, CodeBlock, Custom, Document, Emphasis, Figure, Heading,
-    Image, InlineCode, LineBreak, Link, List, ListItem, Metadata, Node, ObjectTarget, Paragraph,
-    Raw, Section, Span, Strong, Table, TableCell, TableRow, Text, ThematicBreak, Value, plain_text,
+    Admonition, Align, BlockQuote, Caption, CodeBlock, Collapsible, Custom, Document, Emphasis,
+    Figure, Heading, Image, InlineCode, LineBreak, Link, List, ListItem, Metadata, Node,
+    ObjectTarget, Paragraph, Raw, Section, Span, Strong, Table, TableCell, TableRow, Text,
+    ThematicBreak, Value, plain_text,
 };
 use lsdocs_plugin_sdk::protocol::{Diagnostic, Severity};
 use markdown_it::Node as MdNode;
@@ -34,6 +35,7 @@ use markdown_it::plugins::extra::tasklist::TaskListMarker;
 use markdown_it::plugins::html::html_block::HtmlBlock;
 use markdown_it::plugins::html::html_inline::HtmlInline;
 
+use crate::admonition;
 use crate::plugins::deflist::{DefinitionDescription, DefinitionList, DefinitionTerm};
 use crate::plugins::dialect::image::DialectImage;
 use crate::plugins::directive::{Directive, DirectiveArgument};
@@ -310,6 +312,11 @@ impl Converter<'_> {
                 let message = format!("directive \"{}\": {problem}", d.name);
                 self.warn_with(span, message, "directive");
             }
+            if d.admonition {
+                let converted = admonition_node(d, span, children, out);
+                out.push(converted);
+                return;
+            }
             let mut attrs = d.attrs.clone();
             let text = |v: Option<Value>| v.and_then(|v| v.as_str().map(str::to_owned));
             Node::Directive(lsdocs_plugin_sdk::doctree::Directive {
@@ -456,6 +463,7 @@ impl Converter<'_> {
             span: self.block_span(node),
             kind: kind.into(),
             title: None,
+            collapsible: None,
             children,
         }))
     }
@@ -596,6 +604,82 @@ fn clamp_ends(nodes: &mut [Node], end: u32) {
             clamp_ends(children, end);
         }
     }
+}
+
+/// The admonition that the directive `d` with `children` makes; its label,
+/// if the option `name` gives one, goes to `out` first.
+fn admonition_node(
+    d: &Directive,
+    span: Option<Span>,
+    mut children: Vec<Node>,
+    out: &mut Vec<Node>,
+) -> Node {
+    let option = |name: &str| d.attrs.get("options")?.get(name)?.as_str();
+    let names: Vec<&str> = option("name").unwrap_or("").split_whitespace().collect();
+    if !names.is_empty() {
+        out.push(Node::ObjectTarget(ObjectTarget {
+            span,
+            id: names.join("-"),
+            domain: "std".into(),
+            kind: "label".into(),
+            name: names.join(" "),
+            display: None,
+        }));
+    }
+    let titled = d.name == admonition::TITLED;
+    let mut title = None;
+    if let Some(Node::Custom(argument)) = children
+        .first_mut()
+        .filter(|n| matches!(n, Node::Custom(c) if c.kind == "directive_argument"))
+    {
+        let inlines = std::mem::take(&mut argument.children);
+        if titled {
+            title = Some(title_text(&inlines));
+            children.remove(0);
+        } else {
+            let mut first = Paragraph {
+                span: argument.span,
+                children: inlines,
+            };
+            // A paragraph on the next line is the same one.
+            if d.runs_on
+                && let Some(Node::Paragraph(next)) = children.get_mut(1)
+            {
+                push(&mut first.children, text_node(None, "\n"));
+                for inline in std::mem::take(&mut next.children) {
+                    push(&mut first.children, inline);
+                }
+                if let (Some(span), Some(next)) = (&mut first.span, &next.span) {
+                    span.end = next.end;
+                }
+                children.remove(1);
+            }
+            children[0] = Node::Paragraph(first);
+        }
+    }
+    let kind = option("class")
+        .filter(|_| titled)
+        .and_then(admonition::kind)
+        .unwrap_or_else(|| d.name.clone());
+    Node::Admonition(Admonition {
+        span,
+        kind,
+        title,
+        collapsible: option("collapsible").map(|v| Collapsible::from_option(Some(v))),
+        children,
+    })
+}
+
+/// The text of a title, math as written.
+fn title_text(nodes: &[Node]) -> String {
+    nodes
+        .iter()
+        .map(|node| match node {
+            Node::Math(math) => math.value.clone(),
+            node if node.children().is_empty() => plain_text(std::slice::from_ref(node)),
+            node => title_text(node.children()),
+        })
+        .collect()
 }
 
 fn text_node(span: Option<Span>, value: &str) -> Node {
