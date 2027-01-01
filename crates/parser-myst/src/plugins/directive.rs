@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::admonition;
 use lsdocs_plugin_sdk::doctree::Value;
 use lsdocs_plugin_sdk::protocol::{
     ArgumentSyntax, ContentSyntax, DirectiveSyntax, OptionSyntax, Syntax,
@@ -43,6 +44,11 @@ pub(crate) struct Directive {
     /// Where parsed content ends in the source (its last non-blank line's
     /// end): its blocks' spans stop there, as today's parser's did.
     pub(crate) body_end: Option<usize>,
+    /// Whether it is one of the parser's own admonitions, not a directive
+    /// for the host.
+    pub(crate) admonition: bool,
+    /// Whether the content starts on the line after the opening one.
+    pub(crate) runs_on: bool,
     /// `eval-rst`: its content, and where that is in the source when it is
     /// one slice of it (not when de-indented or inside a container).
     pub(crate) eval_rst: Option<(String, Option<(usize, usize)>)>,
@@ -150,6 +156,8 @@ impl BlockRule for DirectiveScanner {
             options_error,
             problems: Vec::new(),
             body_end: None,
+            admonition: false,
+            runs_on: body_start == 0 && !body.is_empty() && !state.is_empty(start + 1),
             eval_rst: None,
         };
         if !open.argument.is_empty() {
@@ -173,6 +181,12 @@ impl BlockRule for DirectiveScanner {
             .get::<Declared>()
             .and_then(|d| d.0.directive(&open.name))
             .cloned();
+        // A plugin's directive comes before the parser's own.
+        let declared = declared.or_else(|| {
+            let own = admonition::syntax().iter().find(|d| d.name == open.name);
+            directive.admonition = own.is_some();
+            own.cloned()
+        });
         let Some(declared) = declared else {
             // Not declared: kept as text, as reStructuredText keeps
             // unknown directives.
@@ -337,6 +351,13 @@ pub(crate) fn directive_options(text: &str) -> (OptionList, usize, Option<String
                             let value = match value {
                                 Value::Null | Value::Bool(true) => None,
                                 Value::String(s) => Some(s),
+                                // Classes are words.
+                                Value::Array(list) if key == "class" => Some(
+                                    list.iter()
+                                        .filter_map(Value::as_str)
+                                        .collect::<Vec<_>>()
+                                        .join(" "),
+                                ),
                                 other => Some(other.to_string()),
                             };
                             options.push((key, value));
